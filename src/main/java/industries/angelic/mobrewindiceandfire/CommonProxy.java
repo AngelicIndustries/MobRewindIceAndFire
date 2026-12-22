@@ -1,0 +1,292 @@
+package industries.angelic.mobrewindiceandfire;
+
+import java.util.function.Function;
+
+import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EnumCreatureType;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraftforge.common.BiomeDictionary;
+
+import cpw.mods.fml.common.registry.EntityRegistry;
+import cpw.mods.fml.common.registry.GameRegistry;
+import industries.angelic.behavioral.entity.ItemMobSpawnEgg;
+import industries.angelic.behavioral.entity.MobLocomotion;
+import industries.angelic.depensurer.api.DepEnsurerAPI;
+import industries.angelic.mobrewindiceandfire.block.PixieHomes;
+import industries.angelic.mobrewindiceandfire.entity.EntityAmphithere;
+import industries.angelic.mobrewindiceandfire.entity.EntityCockatrice;
+import industries.angelic.mobrewindiceandfire.entity.EntityCockatriceEgg;
+import industries.angelic.mobrewindiceandfire.entity.EntityDragonRemains;
+import industries.angelic.mobrewindiceandfire.entity.EntityDread;
+import industries.angelic.mobrewindiceandfire.entity.EntityDreadHorse;
+import industries.angelic.mobrewindiceandfire.entity.EntityDreadLich;
+import industries.angelic.mobrewindiceandfire.entity.EntityDreadSkull;
+import industries.angelic.mobrewindiceandfire.entity.EntityGhost;
+import industries.angelic.mobrewindiceandfire.entity.EntityHippocampus;
+import industries.angelic.mobrewindiceandfire.entity.EntityHippogryph;
+import industries.angelic.mobrewindiceandfire.entity.EntityHydra;
+import industries.angelic.mobrewindiceandfire.entity.EntityHydraBreath;
+import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
+import industries.angelic.mobrewindiceandfire.entity.EntityIafDragonEgg;
+import industries.angelic.mobrewindiceandfire.entity.EntityMyrmex;
+import industries.angelic.mobrewindiceandfire.entity.EntityMyrmexEgg;
+import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
+import industries.angelic.mobrewindiceandfire.entity.EntitySeaSerpent;
+import industries.angelic.mobrewindiceandfire.entity.EntitySerpentBubble;
+import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianBird;
+import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianFeather;
+import industries.angelic.mobrewindiceandfire.entity.EntityTroll;
+import industries.angelic.mobrewindiceandfire.entity.EntityTrollStatue;
+
+public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
+
+    public static final String ID = MobRewindIceAndFire.MODID;
+    public static Item amphithereFeather, amphithereSkull, cockatriceEye, cockatriceSkull, witherbone, birdFeather,
+        birdSkull, rottenEgg;
+    public static Item ectoplasm, ghostIngot, manuscript, trollTusk, trollSkull, statue;
+    public static final Item[] trollLeather = new Item[EntityTroll.TYPES.length];
+    public static final Item[] trollWeapons = new Item[EntityTroll.WEAPONS.length];
+    public static Item dreadShard, dreadKey, dreadSword, knightSword, lichStaff;
+    public static Item hydraHeart, hydraFang, hydraSkull;
+    public static Item serpentTooth, serpentSkull;
+    public static final Item[] serpentScales = new Item[EntitySeaSerpent.COLORS.length];
+    public static Item dust, wings, fin, talon, egg, scales, skull;
+    public static final Item[] GRYPH_ARMOR = new Item[3];
+
+    public void preInit() {
+        MobLocomotion.protectPackage("industries.angelic.mobrewindiceandfire.entity");
+        register(0, "pixie", EntityPixie.class, EntityPixie::new, 0xff8ed1, 0x70e4ff);
+        register(1, "hippocampus", EntityHippocampus.class, EntityHippocampus::new, 0x337eb7, 0xd6e8d2);
+        register(2, "hippogryph", EntityHippogryph.class, EntityHippogryph::new, 0x724526, 0xf3e3c4);
+        register(3, "amphithere", EntityAmphithere.class, EntityAmphithere::new, 0x368b56, 0xf8ca38);
+        register(4, "cockatrice", EntityCockatrice.class, EntityCockatrice::new, 0xf3db86, 0xa63823);
+        register(5, "stymphalian_bird", EntityStymphalianBird.class, EntityStymphalianBird::new, 0x604236, 0xe88e44);
+        EntityRegistry.registerModEntity(
+            EntityCockatriceEgg.class,
+            "cockatrice_egg",
+            6,
+            MobRewindIceAndFire.instance,
+            64,
+            1,
+            true);
+        EntityRegistry.registerModEntity(
+            EntityStymphalianFeather.class,
+            "stymphalian_feather",
+            7,
+            MobRewindIceAndFire.instance,
+            64,
+            1,
+            true);
+        amphithereFeather = item("amphithere_feather", new Item());
+        amphithereSkull = item("amphithere_skull", new Item());
+        cockatriceEye = item("cockatrice_eye", new Item());
+        cockatriceSkull = item("cockatrice_skull", new Item());
+        witherbone = item("witherbone", new Item());
+        birdFeather = item("stymphalian_bird_feather", new Item());
+        birdSkull = item("stymphalian_skull", new Item());
+        rottenEgg = item("rotten_egg", new RottenEgg());
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(rottenEgg);
+        register(8, "ghost", EntityGhost.class, EntityGhost::new, 0x91b9bb, 0xf2f1fa);
+        register(9, "troll", EntityTroll.class, EntityTroll::new, 0x666457, 0x95b256);
+        EntityRegistry
+            .registerModEntity(EntityTrollStatue.class, "troll_statue", 10, MobRewindIceAndFire.instance, 96, 3, false);
+        ectoplasm = item("ectoplasm", new Item());
+        ghostIngot = item("ghost_ingot", new Item());
+        manuscript = item("manuscript", new Item());
+        trollTusk = item("troll_tusk", new Item());
+        trollSkull = item("troll_skull", new Item());
+        statue = item("stone_statue", new StatueItem());
+        for (int i = 0; i < trollLeather.length; i++)
+            trollLeather[i] = item("troll_leather_" + EntityTroll.TYPES[i], new Item());
+        for (int i = 0; i < trollWeapons.length; i++) {
+            trollWeapons[i] = item("troll_weapon_" + EntityTroll.WEAPONS[i], new TrollWeapon(i))
+                .setTextureName(ID + ":troll_tusk");
+        }
+        industries.angelic.mobrewindiceandfire.block.GraveyardSoil.register();
+        register(11, "dread_thrall", EntityDread.Thrall.class, EntityDread.Thrall::new, 0x475569, 0x72dfff);
+        register(12, "dread_ghoul", EntityDread.Ghoul.class, EntityDread.Ghoul::new, 0x50483f, 0x72dfff);
+        register(13, "dread_beast", EntityDread.Beast.class, EntityDread.Beast::new, 0x463c36, 0x72dfff);
+        register(14, "dread_scuttler", EntityDread.Scuttler.class, EntityDread.Scuttler::new, 0x27213a, 0x72dfff);
+        register(15, "dread_lich", EntityDreadLich.class, EntityDreadLich::new, 0x20304a, 0x72dfff);
+        register(16, "dread_knight", EntityDread.Knight.class, EntityDread.Knight::new, 0x131d27, 0x72dfff);
+        register(17, "dread_horse", EntityDreadHorse.class, EntityDreadHorse::new, 0x434443, 0x72dfff);
+        EntityRegistry.registerModEntity(
+            EntityDreadSkull.class,
+            "dread_lich_skull",
+            18,
+            MobRewindIceAndFire.instance,
+            80,
+            1,
+            true);
+        dreadShard = item("dread_shard", new Item());
+        dreadKey = item("dread_key", new Item());
+        industries.angelic.mobrewindiceandfire.block.Mausoleum.register();
+        dreadSword = item("dread_sword", new net.minecraft.item.ItemSword(Item.ToolMaterial.IRON).setMaxDamage(100));
+        knightSword = item(
+            "dread_knight_sword",
+            new net.minecraft.item.ItemSword(Item.ToolMaterial.EMERALD).setMaxDamage(1200));
+        lichStaff = item("lich_staff", new LichStaff());
+        GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.HydraLair(), 17);
+        register(19, "hydra", EntityHydra.class, EntityHydra::new, 0x315b30, 0xa8a970);
+        EntityRegistry
+            .registerModEntity(EntityHydraBreath.class, "hydra_breath", 20, MobRewindIceAndFire.instance, 80, 1, true);
+        hydraHeart = item("hydra_heart", new HydraHeart());
+        hydraFang = item("hydra_fang", new Item());
+        hydraSkull = item("hydra_skull", new Item());
+        register(21, "sea_serpent", EntitySeaSerpent.class, EntitySeaSerpent::new, 0x1b4377, 0xb3e0ee);
+        EntityRegistry.registerModEntity(
+            EntitySerpentBubble.class,
+            "sea_serpent_bubble",
+            22,
+            MobRewindIceAndFire.instance,
+            96,
+            1,
+            true);
+        industries.angelic.behavioral.entity.body.MultipartRegistry
+            .register(EntitySeaSerpent.class, 36, s -> java.util.Arrays.asList(s.getParts()));
+        GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.OceanEncounter(), 18);
+        serpentTooth = item("sea_serpent_tooth", new Item());
+        serpentSkull = item("seaserpent_skull", new Item());
+        for (int i = 0; i < serpentScales.length; i++)
+            serpentScales[i] = item("sea_serpent_scales_" + EntitySeaSerpent.COLORS[i], new Item());
+        MyrmexItems.register();
+        register(23, "myrmex_worker", EntityMyrmex.Worker.class, EntityMyrmex.Worker::new, 0x976039, 0xcbab76);
+        register(24, "myrmex_soldier", EntityMyrmex.Soldier.class, EntityMyrmex.Soldier::new, 0x976039, 0xae713f);
+        register(25, "myrmex_royal", EntityMyrmex.Royal.class, EntityMyrmex.Royal::new, 0x976039, 0x6f993d);
+        register(26, "myrmex_sentinel", EntityMyrmex.Sentinel.class, EntityMyrmex.Sentinel::new, 0x976039, 0x67462e);
+        register(27, "myrmex_queen", EntityMyrmex.Queen.class, EntityMyrmex.Queen::new, 0x976039, 0xca9f59);
+        register(28, "myrmex_swarmer", EntityMyrmex.Swarmer.class, EntityMyrmex.Swarmer::new, 0x976039, 0x87d097);
+        EntityRegistry
+            .registerModEntity(EntityMyrmexEgg.class, "myrmex_egg", 29, MobRewindIceAndFire.instance, 64, 2, true);
+        GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.MyrmexNest(), 19);
+        EntityRegistry.registerModEntity(
+            EntityDragonRemains.class,
+            "dragon_remains",
+            34,
+            MobRewindIceAndFire.instance,
+            128,
+            2,
+            true);
+        industries.angelic.behavioral.entity.body.MultipartRegistry
+            .register(EntityDragonRemains.class, 27, d -> java.util.Arrays.asList(d.getParts()));
+        DragonItems.register();
+        industries.angelic.mobrewindiceandfire.block.FrozenEgg.register();
+        Dragonsteel.register();
+        Dragonsteel.registerBarding();
+        CreatureArmor.register();
+        Blindfold.register();
+        cpw.mods.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(MobRewindIceAndFire.instance, this);
+        industries.angelic.mobrewindiceandfire.block.DragonNest.register();
+        EntityRegistry
+            .registerModEntity(EntityIafDragonEgg.class, "dragon_egg", 30, MobRewindIceAndFire.instance, 80, 2, true);
+        industries.angelic.behavioral.entity.body.MultipartRegistry
+            .register(EntityIafDragon.class, 28, d -> java.util.Arrays.asList(d.getParts()));
+        register(
+            31,
+            "fire_dragon",
+            EntityIafDragon.FireDragon.class,
+            EntityIafDragon.FireDragon::new,
+            0x943530,
+            0xf7893f);
+        register(32, "ice_dragon", EntityIafDragon.IceDragon.class, EntityIafDragon.IceDragon::new, 0xaedeee, 0x5877a5);
+        register(
+            33,
+            "lightning_dragon",
+            EntityIafDragon.LightningDragon.class,
+            EntityIafDragon.LightningDragon::new,
+            0x574682,
+            0x71d6e8);
+        dust = item("pixie_dust", new Item());
+        wings = item("pixie_wings", new Item());
+        fin = item("hippocampus_fin", new Item());
+        talon = item("hippogryph_talon", new Item());
+        egg = item("hippogryph_egg", new GryphEgg());
+        scales = item("shiny_scales", new Item());
+        skull = item("hippogryph_skull", new Item());
+        String[] metals = { "iron", "gold", "diamond" };
+        Item[] horse = { Items.iron_horse_armor, Items.golden_horse_armor, Items.diamond_horse_armor };
+        for (int i = 0; i < metals.length; i++) {
+            GRYPH_ARMOR[i] = item(metals[i] + "_hippogryph_armor", new Item().setMaxStackSize(1));
+            GameRegistry.addRecipe(new ItemStack(GRYPH_ARMOR[i]), "FDF", 'F', Items.feather, 'D', horse[i]);
+        }
+        PixieHomes.register();
+        RideKeys.register();
+    }
+
+    static Item item(String name, Item item) {
+        item.setUnlocalizedName(ID + "." + name)
+            .setTextureName(ID + ":" + name)
+            .setCreativeTab(CreativeTabs.tabMisc);
+        GameRegistry.registerItem(item, name);
+        return item;
+    }
+
+    private static void register(int id, String name, Class<? extends EntityLiving> type,
+        Function<World, ? extends EntityLiving> factory, int shell, int spots) {
+        EntityRegistry.registerModEntity(type, name, id, MobRewindIceAndFire.instance, 128, 1, true);
+        ItemMobSpawnEgg egg = new ItemMobSpawnEgg(
+            ID,
+            name,
+            shell,
+            spots,
+            factory,
+            () -> DepEnsurerAPI.isPresent(ID, "dragons"));
+        egg.setUnlocalizedName(ID + ".spawn_egg_" + name);
+        GameRegistry.registerItem(egg, "spawn_egg_" + name);
+        egg.registerDispenserBehavior();
+    }
+
+    public void init() {
+        for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
+            if (biome == null) continue;
+            if (Config.lichWeight > 0 && Config.lichChance > 0
+                && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
+                && !BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.WATER))
+                EntityRegistry
+                    .addSpawn(EntityDreadLich.class, Config.lichWeight, 1, 1, EnumCreatureType.monster, biome);
+            if (Config.trollWeight > 0 && (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.FOREST)
+                || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.MOUNTAIN)
+                || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)))
+                EntityRegistry.addSpawn(EntityTroll.class, Config.trollWeight, 1, 3, EnumCreatureType.monster, biome);
+            if (Config.amphithereWeight > 0 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.JUNGLE))
+                EntityRegistry
+                    .addSpawn(EntityAmphithere.class, Config.amphithereWeight, 1, 2, EnumCreatureType.creature, biome);
+            if (Config.cockatriceWeight > 0 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SAVANNA))
+                EntityRegistry
+                    .addSpawn(EntityCockatrice.class, Config.cockatriceWeight, 1, 2, EnumCreatureType.creature, biome);
+            if (Config.stymphalianBirdWeight > 0 && Habitat.swamp(biome)) EntityRegistry.addSpawn(
+                EntityStymphalianBird.class,
+                Config.stymphalianBirdWeight,
+                3,
+                6,
+                EnumCreatureType.monster,
+                biome);
+            if (Config.oceanWeight > 0 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.OCEAN))
+                EntityRegistry
+                    .addSpawn(EntityHippocampus.class, Config.oceanWeight, 1, 3, EnumCreatureType.waterCreature, biome);
+            if (Config.mountainWeight > 0 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.MOUNTAIN))
+                EntityRegistry
+                    .addSpawn(EntityHippogryph.class, Config.mountainWeight, 1, 2, EnumCreatureType.creature, biome);
+        }
+    }
+
+    @Override
+    public Object getClientGuiElement(int id, net.minecraft.entity.player.EntityPlayer p, net.minecraft.world.World w,
+        int x, int y, int z) {
+        return null;
+    }
+
+    @Override
+    public Object getServerGuiElement(int id, net.minecraft.entity.player.EntityPlayer p, net.minecraft.world.World w,
+        int x, int y, int z) {
+        return id == 0
+            && w.getTileEntity(x, y, z) instanceof industries.angelic.mobrewindiceandfire.block.DragonForge.Core tile
+                ? new industries.angelic.mobrewindiceandfire.block.ForgeContainer(p, tile)
+                : null;
+    }
+}

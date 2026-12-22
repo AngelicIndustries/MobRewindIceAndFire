@@ -1,0 +1,1098 @@
+package industries.angelic.mobrewindiceandfire.entity;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityAgeable;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.IEntityLivingData;
+import net.minecraft.entity.IEntityMultiPart;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.boss.EntityDragonPart;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.passive.EntityAnimal;
+import net.minecraft.entity.passive.EntityTameable;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemFood;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.World;
+
+import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.CreatureArmor;
+import industries.angelic.mobrewindiceandfire.DragonItems;
+import industries.angelic.mobrewindiceandfire.Dragonsteel.Barding;
+import industries.angelic.mobrewindiceandfire.Habitat;
+import industries.angelic.mobrewindiceandfire.block.DragonForge;
+import industries.angelic.mobrewindiceandfire.client.CreatureLights;
+
+public abstract class EntityIafDragon extends Mount implements IEntityMultiPart {
+
+    public enum Element {
+
+        FIRE("fire", "red", "green", "bronze", "gray"),
+        ICE("ice", "blue", "white", "sapphire", "silver"),
+        LIGHTNING("lightning", "electric", "amythest", "copper", "black");
+
+        public final String name;
+        public final String[] colors;
+
+        Element(String name, String... colors) {
+            this.name = name;
+            this.colors = colors;
+        }
+
+        public EntityIafDragon create(World w) {
+            return switch (this) {
+                case FIRE -> new FireDragon(w);
+                case ICE -> new IceDragon(w);
+                case LIGHTNING -> new LightningDragon(w);
+            };
+        }
+    }
+
+    public static final class FireDragon extends EntityIafDragon {
+
+        public FireDragon(World w) {
+            super(w, Element.FIRE);
+        }
+    }
+
+    public static final class IceDragon extends EntityIafDragon {
+
+        public IceDragon(World w) {
+            super(w, Element.ICE);
+        }
+    }
+
+    public static final class LightningDragon extends EntityIafDragon {
+
+        public LightningDragon(World w) {
+            super(w, Element.LIGHTNING);
+        }
+    }
+
+    private static final float[] GROWTH = { 1, 3, 7, 12.5F, 20, 30 };
+    private static final int MALE = 1, ASLEEP = 2, STREAM = 4, STOP_GROWTH = 8, SWIMMING = 16;
+    public final Element element;
+    String bond = "";
+    private final PetOrders orders = new PetOrders(this, false);
+    private final Part[] parts = new Part[12];
+    private final java.util.concurrent.atomic.AtomicBoolean leaveShoulder = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicInteger pendingAttack = new AtomicInteger(-1);
+    private int ageTicks, previousDay = -1, flightTime, attackTimer, lastInput, commands, wakeTime, breathTicks, roar;
+    private EntityLivingBase biting;
+    public int bite;
+    private float sleep, prevSleep, swim, prevSwim, stroke, prevStroke;
+
+    public float swimPose(float partial) {
+        return prevSwim + partial * (swim - prevSwim);
+    }
+
+    public float stroke(float partial) {
+        return prevStroke + partial * (stroke - prevStroke);
+    }
+
+    private boolean landing, den, leaveBody;
+
+    EntityIafDragon(World w, Element element) {
+        super(w, element.name + "_dragon", .78F, 1.2F, 4);
+        this.element = element;
+        isImmuneToFire = element == Element.FIRE;
+        ignoreFrustumCheck = true;
+        for (int i = 0; i < parts.length; i++) parts[i] = new Part(this, i);
+        growTo(0, true);
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        getAttributeMap().registerAttribute(SharedMonsterAttributes.attackDamage);
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(64);
+    }
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        dataWatcher.addObject(22, 0);
+        dataWatcher.addObject(23, (byte) 0);
+        dataWatcher.addObject(24, (byte) 50);
+        for (int i = 25; i <= 27; i++) dataWatcher.addObject(i, 0F);
+    }
+
+    private boolean flag(int bit) {
+        return (dataWatcher.getWatchableObjectByte(23) & bit) != 0;
+    }
+
+    private void flag(int bit, boolean on) {
+        int bits = dataWatcher.getWatchableObjectByte(23);
+        dataWatcher.updateObject(23, (byte) (on ? bits | bit : bits & ~bit));
+    }
+
+    public boolean male() {
+        return flag(MALE);
+    }
+
+    public boolean asleep() {
+        return flag(ASLEEP);
+    }
+
+    public boolean breathing() {
+        return flag(STREAM);
+    }
+
+    public int days() {
+        return dataWatcher.getWatchableObjectInt(22);
+    }
+
+    public int hunger() {
+        return dataWatcher.getWatchableObjectByte(24);
+    }
+
+    public int stage() {
+        return Math.min(5, 1 + days() / 25);
+    }
+
+    public int roarTicks() {
+        return roar;
+    }
+
+    public int colorIndex() {
+        return element.ordinal() * 4 + variant();
+    }
+
+    public float sleeping(float partial) {
+        return prevSleep + partial * (sleep - prevSleep);
+    }
+
+    public float renderScale() {
+        return scaleAt(days());
+    }
+
+    static float scaleAt(int age) {
+        int i = Math.min(4, age / 25);
+        return (GROWTH[i] + (GROWTH[i + 1] - GROWTH[i]) * (age - 25 * i) / 25) / 3;
+    }
+
+    @Override
+    public boolean isChild() {
+        return stage() == 1;
+    }
+
+    @Override
+    public void setScaleForAge(boolean child) {}
+
+    @Override
+    public int getTotalArmorValue() {
+        int base = Math.round(1 + 19 * days() / 125F);
+        int defense = 0;
+        for (int slot = 1; slot <= 4; slot++) {
+            ItemStack item = getEquipmentInSlot(slot);
+            if (item != null && item.getItem() instanceof Barding piece) defense += piece.protection();
+        }
+        // Scale the bonus into the remaining protection below vanilla's invulnerability threshold.
+        return base + Math.round((23 - base) * defense / 40F);
+    }
+
+    @Override
+    public IEntityLivingData onSpawnWithEgg(IEntityLivingData data) {
+        flag(MALE, rand.nextBoolean());
+        growTo(1 + rand.nextInt(80), true);
+        return super.onSpawnWithEgg(data);
+    }
+
+    public void growTo(int days, boolean full) {
+        days = MathHelper.clamp_int(days, 0, 125);
+        ageTicks = days * 24000;
+        dataWatcher.updateObject(22, days);
+        float fraction = days / 125F;
+        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(Math.round(20 + 480 * fraction));
+        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(.15 + .25 * fraction);
+        getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(Math.round(1 + 17 * fraction));
+        getEntityAttribute(SharedMonsterAttributes.knockbackResistance).setBaseValue(Math.min(1, fraction * 2));
+        setHealth(full ? getMaxHealth() : Math.min(getHealth(), getMaxHealth()));
+        experienceValue = stage() * 15;
+        resize();
+    }
+
+    private void resize() {
+        if (previousDay == days()) return;
+        previousDay = days();
+        double x = posX, y = posY, z = posZ;
+        setScale(Math.min(7, renderScale() * 1.05F));
+        setPosition(x, y, z);
+        for (int i = 0; i < parts.length; i++)
+            parts[i].resize(renderScale() * (i == 3 ? .58F : i < 4 ? .48F : i < 10 ? .48F : .6F));
+    }
+
+    public void nest(java.util.Random random, boolean underground) {
+        flag(MALE, random.nextBoolean());
+        flag(STOP_GROWTH, true);
+        den = underground;
+        flag(ASLEEP, den);
+        setVariant(random.nextInt(4));
+        growTo(den ? 75 + random.nextInt(50) : 52 + random.nextInt(8), true);
+        rotationYawHead = renderYawOffset = rotationYaw;
+        orders.home = new net.minecraft.util.ChunkCoordinates(
+            MathHelper.floor_double(posX),
+            MathHelper.floor_double(posY),
+            MathHelper.floor_double(posZ));
+    }
+
+    public void hatch(int color, String owner) {
+        growTo(0, true);
+        setVariant(color);
+        flag(MALE, rand.nextBoolean());
+        if (owner != null && !owner.isEmpty()) {
+            func_152115_b(owner);
+            setTamed(true);
+            orders.mode = PetOrders.FOLLOW;
+        }
+    }
+
+    @Override
+    public boolean canBreatheUnderwater() {
+        return element == Element.ICE;
+    }
+
+    @Override
+    protected void fall(float distance) {}
+
+    @Override
+    public boolean shouldDismountInWater(Entity rider) {
+        return false;
+    }
+
+    @Override
+    protected double seatHeight() {
+        return renderScale() * (airborne() ? .98 : .91) - .36;
+    }
+
+    @Override
+    protected EntityPlayer rider() {
+        return riddenByEntity instanceof EntityPlayer p && owns(p) && stage() >= 3 ? p : null;
+    }
+
+    @Override
+    public boolean isTamingFood(ItemStack stack) {
+        return stack != null && stack.getItem() == DragonItems.creativeMeal;
+    }
+
+    private boolean edible(ItemStack stack) {
+        return stack != null && (stack.getItem() instanceof ItemFood food && food.isWolfsFavoriteMeat()
+            || element == Element.ICE && (stack.getItem() == Items.fish || stack.getItem() == Items.cooked_fished));
+    }
+
+    @Override
+    public boolean isBreedingItem(ItemStack stack) {
+        return stack != null && stack.getItem() == DragonItems.stew[element.ordinal()];
+    }
+
+    @Override
+    public EntityAgeable createChild(EntityAgeable other) {
+        EntityIafDragon baby = element.create(worldObj);
+        baby.hatch(variant(), func_152113_b());
+        return baby;
+    }
+
+    // Adults are wider than the shared three-block courtship radius.
+    @Override
+    protected double matingReach() {
+        return 35;
+    }
+
+    @Override
+    protected void breed(Mount mate) {
+        EntityIafDragon mother = male() ? (EntityIafDragon) mate : this;
+        int type = element.ordinal() * 4 + rand.nextInt(4);
+        EntityIafDragonEgg egg = new EntityIafDragonEgg(worldObj);
+        egg.initialize(type, mother.func_152113_b());
+        egg.setLocationAndAngles(mother.posX, mother.posY + .1, mother.posZ, 0, 0);
+        if (!worldObj.spawnEntityInWorld(egg)) mother.dropItem(DragonItems.egg[type], 1);
+    }
+
+    @Override
+    public boolean interact(EntityPlayer p) {
+        ItemStack stack = p.getHeldItem();
+        if (stack != null && stack.getItem() == DragonItems.creativeMeal
+            && p.capabilities.isCreativeMode
+            && !isTamed()) {
+            if (!worldObj.isRemote) {
+                tame(p);
+                den = false;
+                flag(STOP_GROWTH, false);
+                wake();
+                feed(20);
+                heal(getMaxHealth());
+            }
+            return true;
+        }
+        if (!owns(p)) return false;
+        if (stack != null && stack.getItem() instanceof SummoningCrystal crystal) return crystal.bind(this, p, stack);
+        if (ridingEntity == p && stack == null) {
+            if (!worldObj.isRemote) leaveShoulder.set(true);
+            return true;
+        }
+        if (stack != null && stack.getItem() instanceof Barding piece) {
+            if (worldObj.isRemote) return true;
+            ItemStack old = getEquipmentInSlot(piece.slot);
+            if (old != null && old.isItemEqual(stack)) return true;
+            ItemStack replacement = stack.copy();
+            replacement.stackSize = 1;
+            setCurrentItemOrArmor(piece.slot, replacement);
+            setEquipmentDropChance(piece.slot, 2);
+            consume(p);
+            if (old != null && !p.inventory.addItemStackToInventory(old)) p.dropPlayerItemWithRandomChoice(old, false);
+            return true;
+        }
+        if (stack != null && stack.getItem() == net.minecraft.init.Items.shears && p.isSneaking()) {
+            if (!worldObj.isRemote) for (int i = 4; i >= 1; i--) {
+                ItemStack old = getEquipmentInSlot(i);
+                if (old == null || !(old.getItem() instanceof Barding)) continue;
+                setCurrentItemOrArmor(i, null);
+                if (!p.inventory.addItemStackToInventory(old)) p.dropPlayerItemWithRandomChoice(old, false);
+            }
+            return true;
+        }
+        if (stack == null) {
+            if (!worldObj.isRemote) {
+                wake();
+                if (p.isSneaking()) orders.cycle(p);
+                else if (stage() == 1 && p.riddenByEntity == null
+                    && p.ridingEntity == null
+                    && ridingEntity == null
+                    && riddenByEntity == null
+                    && !getLeashed()) {
+                        orders.mode = PetOrders.FOLLOW;
+                        stay(false);
+                        setAttackTarget(null);
+                        fly(false);
+                        leaveShoulder.set(false);
+                        mountEntity(p);
+                    } else
+                    if (stage() >= 3 && p.ridingEntity == null && riddenByEntity == null && ridingEntity == null) {
+                        orders.mode = 0;
+                        stay(false);
+                        setAttackTarget(null);
+                        p.mountEntity(this);
+                    } else p.addChatMessage(
+                        new ChatComponentTranslation(
+                            "message." + CommonProxy.ID + ".dragon.stats",
+                            days(),
+                            stage(),
+                            hunger()));
+            }
+            return true;
+        }
+        if (stack.getItem() == DragonItems.horn) return DragonItems.stow(this, p, stack);
+        if (stack.getItem() == DragonItems.staff) {
+            if (!worldObj.isRemote) {
+                if (p.isSneaking()) orders.home(p);
+                else orders.cycle(p);
+            }
+            return true;
+        }
+        if (isBreedingItem(stack)) {
+            if (!worldObj.isRemote && stage() >= 4 && !isInLove() && getGrowingAge() == 0) {
+                consume(p);
+                wake();
+                fly(false);
+                stay(false);
+                orders.mode = 0;
+                func_146082_f(p);
+            }
+            return true;
+        }
+        boolean meal = stack.getItem() == DragonItems.meal, stop = stack.getItem() == DragonItems.sickly;
+        if (!edible(stack) && !meal && !stop) return false;
+        if (worldObj.isRemote) return true;
+        if (meal && (days() >= 125 || flag(STOP_GROWTH)) || stop && flag(STOP_GROWTH)
+            || !meal && !stop && hunger() == 100 && getHealth() >= getMaxHealth()) return true;
+        wake();
+        if (meal) growTo(days() + 1, false);
+        if (stop) flag(STOP_GROWTH, true);
+        feed(meal || stop ? 20 : ((ItemFood) stack.getItem()).func_150905_g(stack) * 2);
+        heal(stop ? getMaxHealth() : meal ? getMaxHealth() * .5F : 5);
+        consume(p);
+        return true;
+    }
+
+    private void feed(int amount) {
+        dataWatcher.updateObject(24, (byte) Math.min(100, hunger() + amount));
+        playSound("random.eat", 1, 1);
+    }
+
+    @Override
+    public boolean canMateWith(EntityAnimal other) {
+        return other instanceof EntityIafDragon d && d.element == element
+            && male() != d.male()
+            && isInLove()
+            && d.isInLove();
+    }
+
+    private void wake() {
+        flag(ASLEEP, false);
+        wakeTime = 300;
+    }
+
+    void recall(double x, double y, double z, float yaw) {
+        wake();
+        fly(false);
+        landing = false;
+        forgeTicks = commands = goalTime = 0;
+        getNavigator().clearPathEntity();
+        setAttackTarget(null);
+        motionX = motionY = motionZ = 0;
+        fallDistance = 0;
+        setLocationAndAngles(x, y, z, yaw, 0);
+        renderYawOffset = rotationYawHead = yaw;
+        placeParts();
+    }
+
+    @Override
+    public void setDead() {
+        SummoningCrystal.forget(this);
+        super.setDead();
+    }
+
+    public void land() {
+        landing = true;
+        flightTime = 0;
+        goalTime = 0;
+    }
+
+    public void dismountShoulder() {
+        leaveShoulder.set(true);
+    }
+
+    @Override
+    public void updateRidden() {
+        if (!(ridingEntity instanceof EntityPlayer player)) {
+            super.updateRidden();
+            return;
+        }
+        super.updateRidden();
+        if (ridingEntity != player) return;
+        if (!worldObj.isRemote && (leaveShoulder.getAndSet(false) || stage() != 1
+            || !player.isEntityAlive()
+            || !owns(player)
+            || player.ridingEntity != null)) {
+            mountEntity(null);
+            return;
+        }
+        double yaw = Math.toRadians(player.renderYawOffset);
+        double side = .34 + width * .14;
+        setPosition(
+            player.posX + side * Math.cos(yaw),
+            player.boundingBox.minY + (player.isSneaking() ? 1.14 : 1.28),
+            player.posZ + side * Math.sin(yaw));
+        rotationYawHead = rotationYaw = renderYawOffset = player.rotationYawHead;
+        placeParts();
+    }
+
+    public void attackCommand(int keys) {
+        pendingAttack.set(keys);
+    }
+
+    private boolean allied(Entity e) {
+        if (e == this || e == riddenByEntity || e instanceof Part part && part.entityDragonObj == this) return true;
+        if (e instanceof EntityPlayer p
+            && (p.capabilities.disableDamage || owns(p) || worldObj.difficultySetting == EnumDifficulty.PEACEFUL))
+            return true;
+        if (isTamed() && e instanceof EntityTameable pet
+            && pet.isTamed()
+            && func_152113_b().equals(pet.func_152113_b())) return true;
+        return e instanceof EntityLivingBase living && isOnSameTeam(living);
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource src, float amount) {
+        if (src == DamageSource.fall || src == DamageSource.inWall
+            || src.getEntity() == this
+            || src.getEntity() == riddenByEntity && riddenByEntity != null) return false;
+        if (!super.attackEntityFrom(src, amount)) return false;
+        if (!worldObj.isRemote) {
+            wake();
+            if (src.getEntity() instanceof EntityLivingBase e && !allied(e)) setAttackTarget(e);
+        }
+        return true;
+    }
+
+    private EntityLivingBase prey() {
+        EntityLivingBase e = getAttackTarget();
+        if (e != null && e.isEntityAlive() && !allied(e) && getDistanceSqToEntity(e) < 4096) return e;
+        if (ticksExisted % 15 != 0 || asleep() || orders.mode == PetOrders.SIT) return null;
+        EntityLivingBase owner = getOwner();
+        if (owner != null) {
+            EntityLivingBase threat = owner.getAITarget();
+            if (threat != null && threat.isEntityAlive() && !allied(threat) && getDistanceSqToEntity(threat) < 1024)
+                return threat;
+        }
+        double range = stage() * 7 + 8, best = range * range;
+        EntityLivingBase nearest = null;
+        for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(range, 12, range))) {
+            EntityLivingBase mob = (EntityLivingBase) o;
+            if (!mob.isEntityAlive() || allied(mob) || mob instanceof EntityIafDragon) continue;
+            if (isTamed() ? !(mob instanceof IMob)
+                : !(mob instanceof EntityPlayer || hunger() < 70 && mob instanceof EntityAnimal)) continue;
+            double d = getDistanceSqToEntity(mob);
+            if (d < best && canEntityBeSeen(mob)) {
+                best = d;
+                nearest = mob;
+            }
+        }
+        return nearest;
+    }
+
+    private void fight(EntityLivingBase target, EntityPlayer rider) {
+        if (attackTimer > 0) attackTimer--;
+        if (roar > 0) roar--;
+        if (bite > 0 && --bite == 8
+            && biting != null
+            && biting.isEntityAlive()
+            && !allied(biting)
+            && inReach(biting)
+            && canEntityBeSeen(biting)) {
+            biting.attackEntityFrom(
+                DamageSource.causeMobDamage(this),
+                (float) getEntityAttribute(SharedMonsterAttributes.attackDamage).getAttributeValue());
+            if (!biting.isEntityAlive()) feed(10);
+            biting = null;
+        }
+        boolean biteNow = rider != null ? (commands & 2) != 0 : target != null && inReach(target);
+        if (biteNow && attackTimer == 0) {
+            bite = 15;
+            attackTimer = 20;
+            biting = rider == null ? target : nearestBite();
+            worldObj.setEntityState(this, (byte) 41);
+        }
+        if (!isSitting() || rider != null || asleep() || target != null) forgeTicks = 0;
+        if (forgeTicks > 0) forgeTicks--;
+        boolean stream = forgeTicks > 0 || stage() >= 2 && bite == 0
+            && (rider != null ? (commands & 1) != 0
+                : target != null && canEntityBeSeen(target) && !biteNow && ticksExisted % 90 < 55);
+        if (stream && (forgeTicks > 0 || breathTicks < 100)) {
+            if (breathTicks++ % 22 == 0) playSound(sound("breath"), 2, 1);
+            if (ticksExisted % 2 == 0) breathe(target, rider);
+        } else {
+            if (!stream || breathTicks >= 140) breathTicks = 0;
+            else breathTicks++;
+            flag(STREAM, false);
+        }
+        if (!stream && bite == 0 && stage() > 1 && roar == 0 && ticksExisted % 400 == 0 && !asleep() && !isSitting()) {
+            roar = 40;
+            playSound(sound("roar"), 4, 1);
+            worldObj.setEntityState(this, (byte) 42);
+        }
+    }
+
+    private boolean inReach(EntityLivingBase mob) {
+        double reach = 1.8 + renderScale() * 2.1 + mob.width * .5;
+        return getDistanceSqToEntity(mob) <= reach * reach;
+    }
+
+    private EntityLivingBase nearestBite() {
+        EntityLivingBase nearest = null;
+        double best = Double.MAX_VALUE;
+        for (Object o : worldObj.getEntitiesWithinAABB(
+            EntityLivingBase.class,
+            boundingBox.expand(renderScale() * 2.5 + 2, renderScale() + 2, renderScale() * 2.5 + 2))) {
+            EntityLivingBase e = (EntityLivingBase) o;
+            if (!e.isEntityAlive() || allied(e) || !inReach(e) || !canEntityBeSeen(e)) continue;
+            double d = parts[3].getDistanceSqToEntity(e);
+            if (d < best) {
+                best = d;
+                nearest = e;
+            }
+        }
+        return nearest;
+    }
+
+    @Override
+    public void handleHealthUpdate(byte state) {
+        if (state == 41) bite = 15;
+        else if (state == 42) roar = 40;
+        else super.handleHealthUpdate(state);
+    }
+
+    private Vec3 mouth() {
+        Part head = parts[3];
+        return Vec3.createVectorHelper(head.posX, head.posY + head.height * .5, head.posZ);
+    }
+
+    private Vec3 forge;
+    private int forgeTicks;
+
+    public boolean powerForge(int x, int y, int z) {
+        if (!isEntityAlive() || !isTamed() || stage() < 2 || !isSitting() || asleep() || riddenByEntity != null)
+            return false;
+        Vec3 aim = Vec3.createVectorHelper(x + .5, y + .5, z + .5);
+        if (forgeTicks > 0 && forge.distanceTo(aim) > .1 || mouth().distanceTo(aim) > 10 + width) return false;
+        MovingObjectPosition hit = worldObj.rayTraceBlocks(mouth(), aim);
+        if (hit == null || hit.blockX != x || hit.blockY != y || hit.blockZ != z) return false;
+        forge = aim;
+        forgeTicks = 12;
+        return true;
+    }
+
+    private void breathe(EntityLivingBase target, EntityPlayer rider) {
+        Vec3 start = mouth(), end;
+        if (forgeTicks > 0) end = forge;
+        else if (rider == null)
+            end = Vec3.createVectorHelper(target.posX, target.posY + target.height * .55, target.posZ);
+        else {
+            Vec3 look = rider.getLookVec();
+            double reach = 10 * stage();
+            Vec3 eyes = Vec3.createVectorHelper(rider.posX, rider.posY + rider.getEyeHeight(), rider.posZ);
+            end = eyes.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
+            MovingObjectPosition aim = worldObj.rayTraceBlocks(eyes, end);
+            if (aim != null) end = worldObj.getBlock(aim.blockX, aim.blockY, aim.blockZ)
+                == industries.angelic.mobrewindiceandfire.Dragonsteel.input[element.ordinal()]
+                    ? Vec3.createVectorHelper(aim.blockX + .5, aim.blockY + .5, aim.blockZ + .5)
+                    : aim.hitVec;
+        }
+        Vec3 origin = Vec3.createVectorHelper(posX, posY + height * .65, posZ);
+        if (worldObj.rayTraceBlocks(origin, start) != null) {
+            flag(STREAM, false);
+            return;
+        }
+        // 1.7.10 mutates the first argument while walking the blocks. Keep the mouth fixed for every victim.
+        MovingObjectPosition stop = worldObj.rayTraceBlocks(start.addVector(0, 0, 0), end);
+        boolean fueled = DragonForge.heat(worldObj, stop, element);
+        if (forgeTicks > 0 && !fueled) {
+            forgeTicks = 0;
+            flag(STREAM, false);
+            return;
+        }
+        if (stop != null) end = stop.hitVec;
+        flag(STREAM, true);
+        dataWatcher.updateObject(25, (float) end.xCoord);
+        dataWatcher.updateObject(26, (float) end.yCoord);
+        dataWatcher.updateObject(27, (float) end.zCoord);
+        if (fueled || ticksExisted % 4 != 0) return;
+        AxisAlignedBB ray = AxisAlignedBB
+            .getBoundingBox(
+                Math.min(start.xCoord, end.xCoord),
+                Math.min(start.yCoord, end.yCoord),
+                Math.min(start.zCoord, end.zCoord),
+                Math.max(start.xCoord, end.xCoord),
+                Math.max(start.yCoord, end.yCoord),
+                Math.max(start.zCoord, end.zCoord))
+            .expand(1, 1, 1);
+        for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, ray)) {
+            EntityLivingBase victim = (EntityLivingBase) o;
+            if (allied(victim) || !victim.isEntityAlive()
+                || victim instanceof EntityIafDragon d && d.element == element) continue;
+            AxisAlignedBB box = victim.boundingBox.expand(.65, .65, .65);
+            if (!box.isVecInside(start) && box.calculateIntercept(start, end) == null) continue;
+            Vec3 center = Vec3.createVectorHelper(victim.posX, victim.posY + victim.height * .5, victim.posZ);
+            if (worldObj.rayTraceBlocks(start.addVector(0, 0, 0), center) != null) continue;
+            DamageSource damage = DamageSource.causeMobDamage(this);
+            if (element == Element.FIRE) damage.setFireDamage();
+            if (victim.attackEntityFrom(
+                damage,
+                CreatureArmor.breathDamage(victim, stage() * (2 + element.ordinal() * .5F)))) {
+                if (element == Element.FIRE) victim.setFire(4);
+                else if (element == Element.ICE)
+                    victim.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 60, 3));
+                else victim.addVelocity(0, .25, 0);
+            }
+        }
+    }
+
+    private void particles() {
+        Vec3 start = mouth();
+        double x = dataWatcher.getWatchableObjectFloat(25) - start.xCoord,
+            y = dataWatcher.getWatchableObjectFloat(26) - start.yCoord,
+            z = dataWatcher.getWatchableObjectFloat(27) - start.zCoord;
+        double length = Math.sqrt(x * x + y * y + z * z);
+        if (length > 85) return;
+        String effect = switch (element) {
+            case FIRE -> "flame";
+            case ICE -> "snowshovel";
+            case LIGHTNING -> "fireworksSpark";
+        };
+        int count = Math.max(8, (int) (length * 1.7));
+        for (int i = 0; i < count; i++) {
+            double t = (i + rand.nextFloat()) / count;
+            double scatter = (element == Element.LIGHTNING ? .13 : .35) * t;
+            worldObj.spawnParticle(
+                effect,
+                start.xCoord + x * t + rand.nextGaussian() * scatter,
+                start.yCoord + y * t + rand.nextGaussian() * scatter,
+                start.zCoord + z * t + rand.nextGaussian() * scatter,
+                x * .014,
+                y * .014,
+                z * .014);
+        }
+    }
+
+    @Override
+    public void onLivingUpdate() {
+        if (!isEntityAlive()) {
+            if (!worldObj.isRemote) flag(STREAM, false);
+            super.onLivingUpdate();
+            return;
+        }
+        resize();
+        if (!worldObj.isRemote) {
+            if (!flag(STOP_GROWTH) && days() < 125 && ++ageTicks % 24000 == 0) growTo(ageTicks / 24000, false);
+            if (ticksExisted % 3000 == 0 && hunger() > 0) dataWatcher.updateObject(24, (byte) (hunger() - 1));
+            if (wakeTime > 0) wakeTime--;
+            EntityPlayer p = rider();
+            flag(
+                SWIMMING,
+                element == Element.ICE && isInWater()
+                    && ridingEntity == null
+                    && !isSitting()
+                    && waterAt(
+                        MathHelper.floor_double(posX),
+                        MathHelper.floor_double(posY + .15),
+                        MathHelper.floor_double(posZ)));
+            int keys = pendingAttack.getAndSet(-1);
+            if (p == null) commands = 0;
+            else if (keys >= 0) {
+                commands = keys;
+                lastInput = 10;
+            } else if (--lastInput <= 0) commands = 0;
+            boolean sleepNow = ridingEntity == null && p == null
+                && wakeTime == 0
+                && onGround
+                && !airborne()
+                && !isInLove()
+                && getAttackTarget() == null
+                && (den || !worldObj.isDaytime());
+            if (sleepNow && !isTamed() && worldObj.getClosestVulnerablePlayerToEntity(this, 6 + stage()) != null) {
+                wake();
+                sleepNow = false;
+            }
+            flag(ASLEEP, sleepNow);
+            EntityLivingBase target = ridingEntity != null || p != null || isSitting() || sleepNow ? null : prey();
+            if (target != getAttackTarget()) setAttackTarget(target);
+            fight(target, p);
+        } else {
+            if (roar > 0) roar--;
+            if (bite > 0) bite--;
+        }
+        super.onLivingUpdate();
+        prevSwim = swim;
+        swim = MathHelper.clamp_float(swim + (flag(SWIMMING) && !airborne() ? .12F : -.12F), 0, 1);
+        prevStroke = stroke;
+        if (swim > 0) {
+            double speed = getDistanceSq(prevPosX, prevPosY, prevPosZ);
+            if (speed > .0001) stroke += Math.min(.42F, (float) Math.sqrt(speed) * .85F);
+        }
+        prevSleep = sleep;
+        sleep = MathHelper.clamp_float(sleep + (asleep() ? .07F : -.07F), 0, 1);
+        if (airborne() && ticksExisted % 22 == 0 && !worldObj.isRemote)
+            playSound(CommonProxy.ID + ":dragon.flight", 1, 1);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (!isDead && !bond.isEmpty()) SummoningCrystal.track(this);
+        if (airborne() || rider() != null) renderYawOffset = rotationYaw;
+        placeParts();
+        if (worldObj.isRemote && breathing()) particles();
+    }
+
+    @Override
+    protected void travel(float side, float forward) {
+        if (ridingEntity != null) return;
+        if (!isEntityAlive()) {
+            walk(0, 0);
+            return;
+        }
+        EntityPlayer p = rider();
+        if (p != null) {
+            if (flag(SWIMMING) && (climb() <= 0 || waterAt(
+                MathHelper.floor_double(posX),
+                MathHelper.floor_double(posY + 1),
+                MathHelper.floor_double(posZ)))) {
+                fly(false);
+                steer(p, .24 + stage() * .045);
+                return;
+            }
+            if (climb() > 0) {
+                fly(true);
+                landing = false;
+            }
+            if (airborne()) {
+                steer(p, .45 + stage() * .095);
+                if (onGround && climb() <= 0 && motionY <= .01) fly(false);
+            } else {
+                rotationYaw = rotationYawHead = renderYawOffset = p.rotationYaw;
+                setAIMoveSpeed((float) getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue());
+                walk(p.moveStrafing * .5F, p.moveForward);
+            }
+            return;
+        }
+        if (asleep() || isSitting()) {
+            fly(false);
+            getNavigator().clearPathEntity();
+            walk(0, 0);
+            return;
+        }
+        if (courting()) return;
+        EntityLivingBase target = getAttackTarget();
+        EntityLivingBase follow = orders.mode == PetOrders.FOLLOW ? getOwner() : null;
+        if (target == null && follow != null && getDistanceSqToEntity(follow) > 16) target = follow;
+        if (flag(SWIMMING)) {
+            fly(false);
+            getNavigator().clearPathEntity();
+            if (target != null) seek(target.posX, target.posY, target.posZ, .31);
+            else if (follow != null) glide(0, 0, 0, .32);
+            else wander(.13 + stage() * .023, true);
+            return;
+        }
+        if (target != null) {
+            double d = getDistanceSqToEntity(target);
+            if (stage() >= 2 && !landing && (d > 324 || target.posY > posY + 4) && !isInWater() && openAbove())
+                fly(true);
+            if (airborne()) {
+                if (d < 49 || landing) {
+                    glide(0, -.23, 0, .3);
+                    if (onGround) {
+                        fly(false);
+                        landing = false;
+                    }
+                } else seek(target.posX, target.posY + (target == follow ? 1.5 : 4), target.posZ, .52);
+            } else {
+                getLookHelper().setLookPositionWithEntity(target, 40, 30);
+                if (ticksExisted % 8 == 0) getNavigator().tryMoveToEntityLiving(target, 1);
+                walk(side, forward);
+            }
+            return;
+        }
+        if (airborne()) {
+            if (--flightTime <= 0 || landing || isCollidedHorizontally) {
+                glide(0, -.23, 0, .3);
+                if (onGround || isInWater()) {
+                    fly(false);
+                    landing = false;
+                }
+            } else seek(goalX, goalY, goalZ, .4);
+            return;
+        }
+        if (landing) landing = false;
+        if (onGround && ticksExisted % 60 == 0 && follow == null) {
+            int x = orders.home == null ? MathHelper.floor_double(posX) : orders.home.posX;
+            int z = orders.home == null ? MathHelper.floor_double(posZ) : orders.home.posZ;
+            if (stage() > 1 && rand.nextInt(8) == 0 && openAbove()) {
+                goalX = x + rand.nextInt(49) - 24;
+                goalY = Math.min(Habitat.ceiling(worldObj) - 11, posY + 6 + rand.nextInt(9));
+                goalZ = z + rand.nextInt(49) - 24;
+                flightTime = 65 + rand.nextInt(45);
+                fly(true);
+            } else getNavigator().tryMoveToXYZ(x + rand.nextInt(15) - 7, posY, z + rand.nextInt(15) - 7, .7);
+        }
+        walk(side, forward);
+    }
+
+    private boolean openAbove() {
+        return worldObj.canBlockSeeTheSky(
+            MathHelper.floor_double(posX),
+            MathHelper.floor_double(boundingBox.maxY),
+            MathHelper.floor_double(posZ));
+    }
+
+    @Override
+    protected double limitAscent(double rise) {
+        return posY > Habitat.ceiling(worldObj) - 11 ? Math.min(-.15, rise) : rise;
+    }
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound n) {
+        super.writeEntityToNBT(n);
+        orders.write(n);
+        if (!bond.isEmpty()) n.setString("DragonBond", bond);
+        n.setBoolean("Den", den);
+        n.setBoolean("LeaveBody", leaveBody);
+        n.setInteger("AgeTicks", ageTicks);
+        n.setInteger("Hunger", hunger());
+        n.setBoolean("AgingDisabled", flag(STOP_GROWTH));
+        n.setBoolean("Gender", male());
+        n.setBoolean("Flying", airborne());
+        n.setBoolean("Sleeping", asleep());
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound n) {
+        super.readEntityFromNBT(n);
+        orders.read(n);
+        bond = n.getString("DragonBond");
+        den = n.getBoolean("Den");
+        leaveBody = n.getBoolean("LeaveBody");
+        int ticks = MathHelper.clamp_int(n.getInteger("AgeTicks"), 0, 125 * 24000);
+        growTo(ticks / 24000, !n.hasKey("Health") && !n.hasKey("HealF"));
+        ageTicks = ticks;
+        dataWatcher
+            .updateObject(24, (byte) (n.hasKey("Hunger") ? MathHelper.clamp_int(n.getInteger("Hunger"), 0, 100) : 50));
+        flag(MALE, n.getBoolean("Gender"));
+        flag(STOP_GROWTH, n.getBoolean("AgingDisabled"));
+        flag(ASLEEP, n.getBoolean("Sleeping"));
+        fly(n.getBoolean("Flying") && stage() > 1 && !isSitting());
+        placeParts();
+    }
+
+    @Override
+    protected String sound(String action) {
+        String age = stage() < 2 ? "child" : stage() < 4 ? "teen" : "adult";
+        return CommonProxy.ID + ":dragon." + element.name + "." + (action.equals("breath") ? "" : age + "_") + action;
+    }
+
+    @Override
+    protected void dropFewItems(boolean player, int looting) {
+        // Vanilla only invokes this hook for a completed death with doMobLoot enabled.
+        leaveBody = days() >= 5;
+    }
+
+    @Override
+    protected void onDeathUpdate() {
+        if (!worldObj.isRemote && deathTime == 19 && leaveBody) {
+            leaveBody = false;
+            if (!EntityDragonRemains.leave(this)) dropItem(DragonItems.skull[element.ordinal()], 1);
+        }
+        super.onDeathUpdate();
+    }
+
+    public static final class Part extends EntityDragonPart {
+
+        private final EntityIafDragon dragon;
+
+        Part(EntityIafDragon dragon, int index) {
+            super(dragon, index < 4 ? "neck" + index : index < 10 ? "tail" + index : "wing" + index, .5F, .5F);
+            this.dragon = dragon;
+        }
+
+        public EntityIafDragon parent() {
+            return dragon;
+        }
+
+        @Override
+        public boolean interactFirst(EntityPlayer player) {
+            return dragon.interactFirst(player);
+        }
+
+        @Override
+        public boolean canBeCollidedWith() {
+            return dragon.isEntityAlive();
+        }
+
+        void resize(float width) {
+            setSize(width, width);
+        }
+
+        void place(double forward, double side, double lift) {
+            double angle = Math.toRadians(dragon.renderYawOffset), c = Math.cos(angle), s = Math.sin(angle);
+            double scale = dragon.renderScale();
+            prevPosX = lastTickPosX = posX;
+            prevPosY = lastTickPosY = posY;
+            prevPosZ = lastTickPosZ = posZ;
+            setPosition(
+                dragon.posX + scale * (c * side - s * forward),
+                dragon.posY + scale * lift - height * .5,
+                dragon.posZ + scale * (s * side + c * forward));
+        }
+    }
+
+    // Collision centers in body lengths. The last neck box covers the skull and muzzle.
+    // Keep these on both sides so a server can resolve part clicks without loading Tabula.
+    private static final double[] NECK = { .65, .98, 1.31, 1.68 };
+    private static final double[] TAIL = { .32, .72, 1.14, 1.56, 1.98, 2.38 };
+
+    private void placeParts() {
+        double pose = breathing() ? 0 : sitPose(1);
+        double water = breathing() ? 0 : swim;
+        double flight = breathing() ? 0 : flightPose(1);
+        boolean ice = element == Element.ICE, storm = element == Element.LIGHTNING;
+        double nod = Math.toRadians(MathHelper.clamp_float(rotationPitch, -35, 35)) * .5 * (1 - sleep);
+        double turn = Math.toRadians(
+            MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(rotationYawHead - renderYawOffset), -45, 45)) * .7
+            * (1 - sleep);
+        for (int i = 0; i < 4; i++) {
+            double t = i / 3D;
+            double forward = NECK[i] - pose * t * (storm ? .21 : .06);
+            double height = .67 + .035 * t + pose * t * (storm ? .52 : ice ? .26 : .18) + flight * (.08 + .11 * t);
+            height -= water * .3;
+            double restY = storm ? .8 + .42 * t : Math.max(.14, .33 - .35 * t);
+            double restX = ice ? .66 + .3 * t : .66 + .84 * t;
+            double bend = (forward - .6) * t;
+            double side = -Math.sin(turn) * bend;
+            forward -= (1 - Math.cos(turn) * Math.cos(nod)) * bend;
+            height -= Math.sin(nod) * bend;
+            parts[i].place(
+                forward + (restX - forward) * sleep,
+                side * (1 - sleep) - (ice ? .8 : .32) * t * t * sleep,
+                height + (restY - height) * sleep);
+        }
+        for (int i = 0; i < 6; i++) {
+            double t = (i + 1) / 6D;
+            double height = .76 - .27 * t + flight * .46 * t - pose * (.24 + .21 * t);
+            height += water * (t * .68 - .36);
+            double curling = sleep * t * t;
+            double forward = TAIL[i] - (ice ? 1.42 : storm ? .77 : 1.04) * curling;
+            double side = (storm ? 1.24 : ice ? -1.62 : -1.48) * curling;
+            parts[i + 4].place(-forward, side, height * (1 - sleep) + Math.max(.09, .45 - .46 * t) * sleep);
+        }
+        double wing = .72 - .34 * sleep - .2 * pose - .31 * water;
+        parts[10].place(.18, .56, wing);
+        parts[11].place(.18, -.56, wing);
+    }
+
+    @Override
+    public World func_82194_d() {
+        return worldObj;
+    }
+
+    @Override
+    public EntityDragonPart[] getParts() {
+        return parts;
+    }
+
+    @Override
+    public boolean attackEntityFromPart(EntityDragonPart part, DamageSource src, float amount) {
+        return part.entityDragonObj == this && attackEntityFrom(src, amount);
+    }
+
+    @cpw.mods.fml.common.Optional.Method(modid = "supernova")
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public int angelica$getLuminance() {
+        return CreatureLights.level(angelica$getLuminanceRGB());
+    }
+
+    @cpw.mods.fml.common.Optional.Method(modid = "supernova")
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public int angelica$getLuminanceRGB() {
+        return CreatureLights.color(this);
+    }
+
+    @cpw.mods.fml.common.Optional.Method(modid = "supernova")
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public double angelica$getDynamicLightX() {
+        return parts[3].posX;
+    }
+
+    @cpw.mods.fml.common.Optional.Method(modid = "supernova")
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public double angelica$getDynamicLightY() {
+        return parts[3].posY + parts[3].height * .5;
+    }
+
+    @cpw.mods.fml.common.Optional.Method(modid = "supernova")
+    @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
+    public double angelica$getDynamicLightZ() {
+        return parts[3].posZ;
+    }
+}

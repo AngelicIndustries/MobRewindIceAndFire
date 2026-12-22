@@ -1,0 +1,111 @@
+package industries.angelic.mobrewindiceandfire.entity;
+
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemPickaxe;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.MathHelper;
+import net.minecraft.world.World;
+
+import industries.angelic.mobrewindiceandfire.CommonProxy;
+
+public final class EntityTrollStatue extends EntityLiving {
+
+    private int cracks;
+
+    public EntityTrollStatue(World w) {
+        super(w);
+        setSize(1.2F, 3.5F);
+        isImmuneToFire = true;
+        func_110163_bv();
+    }
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        dataWatcher.addObject(20, (byte) 0);
+    }
+
+    public int variant() {
+        return dataWatcher.getWatchableObjectByte(20);
+    }
+
+    public void setVariant(int value) {
+        dataWatcher.updateObject(20, (byte) MathHelper.clamp_int(value, 0, 2));
+    }
+
+    @Override
+    public boolean canBePushed() {
+        return false;
+    }
+
+    @Override
+    public boolean canBreatheUnderwater() {
+        return true;
+    }
+
+    @Override
+    protected boolean canDespawn() {
+        return false;
+    }
+
+    @Override
+    public void applyEntityCollision(Entity other) {}
+
+    @Override
+    protected void updateEntityActionState() {}
+
+    @Override
+    public void onLivingUpdate() {
+        float yaw = rotationYaw;
+        super.onLivingUpdate();
+        rotationYaw = renderYawOffset = rotationYawHead = yaw;
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource src, float amount) {
+        if (src == DamageSource.outOfWorld) return super.attackEntityFrom(src, amount);
+        if (worldObj.isRemote || isDead
+            || src.getSourceOfDamage() != src.getEntity()
+            || !(src.getEntity() instanceof EntityPlayer p)) return false;
+        ItemStack tool = p.getHeldItem();
+        if (tool == null || !(tool.getItem() instanceof ItemPickaxe || tool.getItem()
+            .canHarvestBlock(Blocks.stone, tool))) return false;
+        playSound("dig.stone", 1, 1);
+        if (++cracks >= 10 || p.capabilities.isCreativeMode) {
+            if (!p.capabilities.isCreativeMode && worldObj.getGameRules()
+                .getGameRuleBooleanValue("doTileDrops")) {
+                if (EnchantmentHelper.getEnchantmentLevel(Enchantment.silkTouch.effectId, tool) > 0) {
+                    ItemStack statue = new ItemStack(CommonProxy.statue);
+                    statue.stackTagCompound = new NBTTagCompound();
+                    statue.stackTagCompound.setInteger("Variant", variant());
+                    if (hasCustomNameTag()) statue.setStackDisplayName(getCustomNameTag());
+                    entityDropItem(statue, 1);
+                } else dropItem(Item.getItemFromBlock(Blocks.cobblestone), 2 + rand.nextInt(4));
+            }
+            setDead();
+        }
+        return true;
+    }
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound n) {
+        super.writeEntityToNBT(n);
+        n.setInteger("Variant", variant());
+        n.setInteger("Cracks", cracks);
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound n) {
+        super.readEntityFromNBT(n);
+        setVariant(n.getInteger("Variant"));
+        cracks = n.getInteger("Cracks");
+    }
+}

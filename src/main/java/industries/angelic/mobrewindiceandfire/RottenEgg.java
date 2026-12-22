@@ -1,0 +1,39 @@
+package industries.angelic.mobrewindiceandfire;
+
+import net.minecraft.entity.passive.EntityChicken;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import industries.angelic.mobrewindiceandfire.entity.EntityCockatriceEgg;
+
+public final class RottenEgg extends Item {
+
+    public RottenEgg() {
+        setMaxStackSize(16);
+    }
+
+    @SubscribeEvent
+    public void lay(LivingUpdateEvent e) {
+        if (e.entityLiving instanceof EntityChicken hen && !hen.worldObj.isRemote
+            && hen.timeUntilNextEgg == 1
+            && !hen.isChild()
+            && !hen.func_152116_bZ()
+            && Config.rottenEggChance > 0
+            && hen.getRNG()
+                .nextInt(Config.rottenEggChance) == 0) {
+            hen.dropItem(this, 1);
+        }
+    }
+
+    @Override
+    public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if (!player.capabilities.isCreativeMode) stack.stackSize--;
+        world.playSoundAtEntity(player, "random.bow", .5F, .4F / (itemRand.nextFloat() * .4F + .8F));
+        if (!world.isRemote) world.spawnEntityInWorld(new EntityCockatriceEgg(world, player));
+        return stack;
+    }
+}

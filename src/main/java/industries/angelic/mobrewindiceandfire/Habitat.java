@@ -1,0 +1,98 @@
+package industries.angelic.mobrewindiceandfire;
+
+import net.minecraft.block.Block;
+import net.minecraft.init.Blocks;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraftforge.common.BiomeDictionary;
+import net.minecraftforge.common.BiomeDictionary.Type;
+
+import cpw.mods.fml.common.Loader;
+import industries.angelic.biomic.api.BiomicBiomeApi;
+import industries.angelic.biomic.world.TallWorlds;
+
+public final class Habitat {
+
+    private static final boolean BIOMIC = Loader.isModLoaded("biomic")
+        && Habitat.class.getResource("/industries/angelic/biomic/api/BiomicBiomeApi.class") != null;
+    private static final boolean TALL = BIOMIC
+        && Habitat.class.getResource("/industries/angelic/biomic/world/TallWorlds.class") != null;
+
+    private Habitat() {}
+
+    public static int ceiling(World world) {
+        return Math.min(world.getHeight(), world.getActualHeight());
+    }
+
+    // Only tall Origen shifts sea level. Hohenangst also extends ordinary worlds.
+    public static int terrainShift(World world) {
+        return TALL ? Biomic.shift(world) : 0;
+    }
+
+    public static BiomeGenBase surface(World world, int x, int y, int z) {
+        return BIOMIC && y > 0 && y <= ceiling(world) ? Biomic.at(world, x, y - 1, z)
+            : world.getBiomeGenForCoords(x, z);
+    }
+
+    private static final class Biomic {
+
+        static int shift(World w) {
+            return -TallWorlds.climateY(w, 0);
+        }
+
+        static BiomeGenBase at(World w, int x, int y, int z) {
+            return BiomicBiomeApi.getBiome(w, x, y, z);
+        }
+    }
+
+    // Biomic registers its surface types with Forge. Salt Marsh has no reliable dictionary entry.
+    public static boolean swamp(BiomeGenBase b) {
+        return b.getClass()
+            .getName()
+            .equals("darkbum.saltymod.world.biome.BiomeGenSaltMarsh") || BiomeDictionary.isBiomeOfType(b, Type.SWAMP);
+    }
+
+    public static boolean darkForest(BiomeGenBase biome) {
+        return biome == BiomeGenBase.roofedForest || biome.biomeID == BiomeGenBase.roofedForest.biomeID + 128
+            || BIOMIC && BiomeDictionary.isBiomeOfType(biome, Type.FOREST)
+                && BiomeDictionary.isBiomeOfType(biome, Type.DENSE)
+                && BiomeDictionary.isBiomeOfType(biome, Type.SPOOKY);
+    }
+
+    // Allowlisted natural terrain only. A material check alone also matches player builds.
+    public static boolean turf(Block b) {
+        if (b == Blocks.grass) return true;
+        String name = Block.blockRegistry.getNameForObject(b);
+        return "biomic:chalk_grass".equals(name) || "etfuturum:moss_block".equals(name)
+            || "saltymod:salt_grass".equals(name);
+    }
+
+    public static boolean soil(Block b) {
+        if (b == Blocks.dirt || turf(b)) return true;
+        String name = Block.blockRegistry.getNameForObject(b);
+        return "etfuturum:mud".equals(name) || "etfuturum:coarse_dirt".equals(name)
+            || "biomic:rooted_dirt".equals(name)
+            || "saltymod:salt_dirt_lite".equals(name)
+            || "saltymod:salt_dirt".equals(name);
+    }
+
+    public static boolean rock(Block b) {
+        if (b == Blocks.stone) return true;
+        String name = Block.blockRegistry.getNameForObject(b);
+        return "etfuturum:deepslate".equals(name) || "etfuturum:tuff".equals(name) || "biomic:chalk".equals(name);
+    }
+
+    public static boolean marshPlant(Block b) {
+        if (b == Blocks.air || b == Blocks.tallgrass
+            || b == Blocks.waterlily
+            || b == Blocks.red_mushroom
+            || b == Blocks.brown_mushroom
+            || b == Blocks.reeds) return true;
+        String name = Block.blockRegistry.getNameForObject(b);
+        return "saltymod:marsh_grass".equals(name) || "saltymod:marsh_reeds".equals(name)
+            || "saltymod:marsh_reeds_b".equals(name)
+            || "saltymod:marsh_reeds_t".equals(name)
+            || "saltymod:saltworts".equals(name)
+            || "biomic:seagrass".equals(name);
+    }
+}

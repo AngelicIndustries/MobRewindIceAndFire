@@ -1,0 +1,653 @@
+{
+  "amphithere.bite": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/amphithere/bite"
+    ]
+  },
+  "amphithere.die": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/amphithere/die_0",
+      "mobrewindiceandfire:mobs/amphithere/die_1"
+    ]
+  },
+  "amphithere.gust": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/amphithere/gust"
+    ]
+  },
+  "amphithere.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/amphithere/hurt_0",
+      "mobrewindiceandfire:mobs/amphithere/hurt_1",
+      "mobrewindiceandfire:mobs/amphithere/hurt_2"
+    ]
+  },
+  "amphithere.idle": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/amphithere/idle_0",
+      "mobrewindiceandfire:mobs/amphithere/idle_1",
+      "mobrewindiceandfire:mobs/amphithere/idle_2",
+      "mobrewindiceandfire:mobs/amphithere/idle_3",
+      "mobrewindiceandfire:mobs/amphithere/idle_4"
+    ]
+  },
+  "cockatrice.cry": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/cockatrice/cry"
+    ]
+  },
+  "cockatrice.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/cockatrice/die_0",
+      "mobrewindiceandfire:mobs/cockatrice/die_1"
+    ]
+  },
+  "cockatrice.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/cockatrice/hurt_0",
+      "mobrewindiceandfire:mobs/cockatrice/hurt_1"
+    ]
+  },
+  "cockatrice.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/cockatrice/idle_0",
+      "mobrewindiceandfire:mobs/cockatrice/idle_1",
+      "mobrewindiceandfire:mobs/cockatrice/idle_2"
+    ]
+  },
+  "dragon.fire.adult_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/adult_die_0"
+    ]
+  },
+  "dragon.fire.adult_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/adult_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_hurt_2"
+    ]
+  },
+  "dragon.fire.adult_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/adult_idle_0",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_idle_1",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_idle_2",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_idle_3"
+    ]
+  },
+  "dragon.fire.adult_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/adult_roar_0",
+      "mobrewindiceandfire:mobs/dragon/fire/adult_roar_1"
+    ]
+  },
+  "dragon.fire.breath": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/breath"
+    ]
+  },
+  "dragon.fire.child_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/child_die_0"
+    ]
+  },
+  "dragon.fire.child_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/child_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/fire/child_hurt_1"
+    ]
+  },
+  "dragon.fire.child_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/child_idle_0",
+      "mobrewindiceandfire:mobs/dragon/fire/child_idle_1",
+      "mobrewindiceandfire:mobs/dragon/fire/child_idle_2"
+    ]
+  },
+  "dragon.fire.teen_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/teen_die_0"
+    ]
+  },
+  "dragon.fire.teen_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/teen_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_hurt_1"
+    ]
+  },
+  "dragon.fire.teen_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_0",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_1",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_2",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_3",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_4",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_idle_5"
+    ]
+  },
+  "dragon.fire.teen_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/teen_roar_0",
+      "mobrewindiceandfire:mobs/dragon/fire/teen_roar_1"
+    ]
+  },
+  "dragon.flight": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/flight_0",
+      "mobrewindiceandfire:mobs/dragon/flight_1",
+      "mobrewindiceandfire:mobs/dragon/flight_2",
+      "mobrewindiceandfire:mobs/dragon/flight_3"
+    ]
+  },
+  "dragon.ice.adult_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/adult_die_0",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_die_1"
+    ]
+  },
+  "dragon.ice.adult_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/adult_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_hurt_2"
+    ]
+  },
+  "dragon.ice.adult_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/adult_idle_0",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_idle_1",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_idle_2"
+    ]
+  },
+  "dragon.ice.adult_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/adult_roar_0",
+      "mobrewindiceandfire:mobs/dragon/ice/adult_roar_1"
+    ]
+  },
+  "dragon.ice.breath": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/breath"
+    ]
+  },
+  "dragon.ice.child_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/child_die_0"
+    ]
+  },
+  "dragon.ice.child_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/child_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/ice/child_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/ice/child_hurt_2",
+      "mobrewindiceandfire:mobs/dragon/ice/child_hurt_3"
+    ]
+  },
+  "dragon.ice.child_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/child_idle_0",
+      "mobrewindiceandfire:mobs/dragon/ice/child_idle_1",
+      "mobrewindiceandfire:mobs/dragon/ice/child_idle_2",
+      "mobrewindiceandfire:mobs/dragon/ice/child_idle_3",
+      "mobrewindiceandfire:mobs/dragon/ice/child_idle_4"
+    ]
+  },
+  "dragon.ice.teen_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/teen_die_0",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_die_1"
+    ]
+  },
+  "dragon.ice.teen_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/teen_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_hurt_2"
+    ]
+  },
+  "dragon.ice.teen_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/teen_idle_0",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_idle_1",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_idle_2",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_idle_3"
+    ]
+  },
+  "dragon.ice.teen_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/teen_roar_0",
+      "mobrewindiceandfire:mobs/dragon/ice/teen_roar_1"
+    ]
+  },
+  "dragon.lightning.adult_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_die_0"
+    ]
+  },
+  "dragon.lightning.adult_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_hurt_2"
+    ]
+  },
+  "dragon.lightning.adult_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_idle_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_idle_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_idle_2"
+    ]
+  },
+  "dragon.lightning.adult_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_roar_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_roar_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/adult_roar_2"
+    ]
+  },
+  "dragon.lightning.breath": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/breath"
+    ]
+  },
+  "dragon.lightning.breath_crackle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/breath_crackle"
+    ]
+  },
+  "dragon.lightning.child_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/child_die_0"
+    ]
+  },
+  "dragon.lightning.child_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/child_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/child_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/child_hurt_2"
+    ]
+  },
+  "dragon.lightning.child_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/child_idle_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/child_idle_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/child_idle_2"
+    ]
+  },
+  "dragon.lightning.teen_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_die_0"
+    ]
+  },
+  "dragon.lightning.teen_hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_hurt_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_hurt_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_hurt_2"
+    ]
+  },
+  "dragon.lightning.teen_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_idle_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_idle_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_idle_2"
+    ]
+  },
+  "dragon.lightning.teen_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_roar_0",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_roar_1",
+      "mobrewindiceandfire:mobs/dragon/lightning/teen_roar_2"
+    ]
+  },
+  "dread.ghoul_idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dread/ghoul_idle_0",
+      "mobrewindiceandfire:mobs/dread/ghoul_idle_1"
+    ]
+  },
+  "dread.lich_summon": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dread/lich_summon_0",
+      "mobrewindiceandfire:mobs/dread/lich_summon_1"
+    ]
+  },
+  "ghost.attack": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/ghost/attack_0",
+      "mobrewindiceandfire:mobs/ghost/attack_1"
+    ]
+  },
+  "ghost.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/ghost/hurt_0",
+      "mobrewindiceandfire:mobs/ghost/hurt_1"
+    ]
+  },
+  "ghost.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/ghost/idle_0",
+      "mobrewindiceandfire:mobs/ghost/idle_1",
+      "mobrewindiceandfire:mobs/ghost/idle_2"
+    ]
+  },
+  "ghost.jumpscare": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/ghost/jumpscare"
+    ]
+  },
+  "hippocampus.die": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippocampus/die"
+    ]
+  },
+  "hippocampus.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippocampus/hurt_0",
+      "mobrewindiceandfire:mobs/hippocampus/hurt_1",
+      "mobrewindiceandfire:mobs/hippocampus/hurt_2"
+    ]
+  },
+  "hippocampus.idle": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippocampus/idle_0",
+      "mobrewindiceandfire:mobs/hippocampus/idle_1",
+      "mobrewindiceandfire:mobs/hippocampus/idle_2",
+      "mobrewindiceandfire:mobs/hippocampus/idle_3"
+    ]
+  },
+  "hippogryph.die": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippogryph/die_0",
+      "mobrewindiceandfire:mobs/hippogryph/die_1"
+    ]
+  },
+  "hippogryph.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippogryph/hurt_0",
+      "mobrewindiceandfire:mobs/hippogryph/hurt_1",
+      "mobrewindiceandfire:mobs/hippogryph/hurt_2"
+    ]
+  },
+  "hippogryph.idle": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hippogryph/idle_0",
+      "mobrewindiceandfire:mobs/hippogryph/idle_1",
+      "mobrewindiceandfire:mobs/hippogryph/idle_2",
+      "mobrewindiceandfire:mobs/hippogryph/idle_3",
+      "mobrewindiceandfire:mobs/hippogryph/idle_4",
+      "mobrewindiceandfire:mobs/hippogryph/idle_5"
+    ]
+  },
+  "hydra.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hydra/die"
+    ]
+  },
+  "hydra.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hydra/hurt_0",
+      "mobrewindiceandfire:mobs/hydra/hurt_1",
+      "mobrewindiceandfire:mobs/hydra/hurt_2"
+    ]
+  },
+  "hydra.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hydra/idle_0",
+      "mobrewindiceandfire:mobs/hydra/idle_1",
+      "mobrewindiceandfire:mobs/hydra/idle_2"
+    ]
+  },
+  "hydra.regen_head": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hydra/regen_head"
+    ]
+  },
+  "hydra.spit": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/hydra/spit_0",
+      "mobrewindiceandfire:mobs/hydra/spit_1"
+    ]
+  },
+  "myrmex.bite": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/bite_0",
+      "mobrewindiceandfire:mobs/myrmex/bite_1"
+    ]
+  },
+  "myrmex.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/die"
+    ]
+  },
+  "myrmex.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/hurt_0",
+      "mobrewindiceandfire:mobs/myrmex/hurt_1"
+    ]
+  },
+  "myrmex.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/idle_0",
+      "mobrewindiceandfire:mobs/myrmex/idle_1",
+      "mobrewindiceandfire:mobs/myrmex/idle_2"
+    ]
+  },
+  "myrmex.sting": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/sting_0",
+      "mobrewindiceandfire:mobs/myrmex/sting_1"
+    ]
+  },
+  "myrmex.walk": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/myrmex/walk"
+    ]
+  },
+  "pixie.die": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/pixie/death_0"
+    ]
+  },
+  "pixie.hurt": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/pixie/hurt_0",
+      "mobrewindiceandfire:mobs/pixie/hurt_1",
+      "mobrewindiceandfire:mobs/pixie/hurt_2",
+      "mobrewindiceandfire:mobs/pixie/hurt_3"
+    ]
+  },
+  "pixie.idle": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/pixie/idle_0",
+      "mobrewindiceandfire:mobs/pixie/idle_1",
+      "mobrewindiceandfire:mobs/pixie/idle_2",
+      "mobrewindiceandfire:mobs/pixie/idle_3",
+      "mobrewindiceandfire:mobs/pixie/idle_4"
+    ]
+  },
+  "pixie.taunt": {
+    "category": "neutral",
+    "sounds": [
+      "mobrewindiceandfire:mobs/pixie/taunt_0",
+      "mobrewindiceandfire:mobs/pixie/taunt_1"
+    ]
+  },
+  "sea_serpent.bite": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/bite"
+    ]
+  },
+  "sea_serpent.breath": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/breath"
+    ]
+  },
+  "sea_serpent.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/die"
+    ]
+  },
+  "sea_serpent.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/hurt_0",
+      "mobrewindiceandfire:mobs/sea_serpent/hurt_1",
+      "mobrewindiceandfire:mobs/sea_serpent/hurt_2"
+    ]
+  },
+  "sea_serpent.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/idle_0",
+      "mobrewindiceandfire:mobs/sea_serpent/idle_1"
+    ]
+  },
+  "sea_serpent.roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/roar"
+    ]
+  },
+  "sea_serpent.splash": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/sea_serpent/splash"
+    ]
+  },
+  "stymphalian_bird.attack": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/stymphalian_bird/attack"
+    ]
+  },
+  "stymphalian_bird.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/stymphalian_bird/die"
+    ]
+  },
+  "stymphalian_bird.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/stymphalian_bird/hurt_0",
+      "mobrewindiceandfire:mobs/stymphalian_bird/hurt_1"
+    ]
+  },
+  "stymphalian_bird.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/stymphalian_bird/idle_0",
+      "mobrewindiceandfire:mobs/stymphalian_bird/idle_1",
+      "mobrewindiceandfire:mobs/stymphalian_bird/idle_2"
+    ]
+  },
+  "troll.die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/troll/die"
+    ]
+  },
+  "troll.hurt": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/troll/hurt_0",
+      "mobrewindiceandfire:mobs/troll/hurt_1"
+    ]
+  },
+  "troll.idle": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/troll/idle_0",
+      "mobrewindiceandfire:mobs/troll/idle_1"
+    ]
+  },
+  "troll.roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/troll/roar"
+    ]
+  },
+  "turn_stone": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:effects/turn_stone"
+    ]
+  }
+}

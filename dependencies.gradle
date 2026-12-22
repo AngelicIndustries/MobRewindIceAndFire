@@ -1,0 +1,31 @@
+dependencies {
+    // Dep Ensurer serves the Ice and Fire assets declared in gradle.properties (depensurer.*). Dev runs download the
+    // jar on first launch; -PdepEnsurerDir=../DepEnsurer uses a local build instead of the published version.
+    def depEnsurerVersion = project.property("depensurer.version")
+    def depEnsurerDependency = "industries.angelic.depensurer:DepEnsurer:${depEnsurerVersion}:dev"
+    if (project.hasProperty("depEnsurerDir")) {
+        depEnsurerDependency = files("${project.property('depEnsurerDir')}/build/libs/+depensurer-${depEnsurerVersion}-dev.jar")
+    }
+
+    // Pure runtime
+    runtimeOnlyNonPublishable("industries.angelic.wawelauth:WawelAuth:1.0.7:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Hodgepodge:2.8.28:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.35-GTNH:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:ModularUI2:2.4.7-1.7.10:dev")
+    runtimeOnlyNonPublishable("curse.maven:archaicfix-677782:6785842")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.59:dev")
+    compileOnly("industries.angelic.anextratouch:AnExtraTouch:21a1d02-snapshot:dev") { transitive = false }
+    compileOnly("com.mitchej123:supernova:0.1.2:api") { transitive = false }
+    compileOnly("org.joml:joml:1.10.9")
+    compileOnly("com.github.GTNewHorizons:Angelica:2.2.59:dev") { transitive = false }
+    compileOnly("industries.angelic.biomic:Biomic:8206dd9-snapshot:dev") { transitive = false }
+
+    // Compile + runtime
+    implementation("industries.angelic.behavioral:Behavioral:${project.property('behavioral.version')}:dev")
+    implementation("com.github.GTNewHorizons:GTNHLib:0.12.21:dev")
+    implementation("industries.angelic.angellib:AngelLib:1.0.4:dev")
+    implementation("industries.angelic.salamander:Salamander:c897c64-snapshot:dev")
+    implementation(depEnsurerDependency)
+
+    testImplementation("junit:junit:4.13.2")
+}
