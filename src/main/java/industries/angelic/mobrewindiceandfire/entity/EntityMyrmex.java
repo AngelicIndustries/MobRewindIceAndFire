@@ -8,8 +8,6 @@ import net.minecraft.entity.EnumCreatureAttribute;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.IMerchant;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAISwimming;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityXPOrb;
 import net.minecraft.entity.monster.IMob;
@@ -23,14 +21,14 @@ import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
 import net.minecraft.village.MerchantRecipe;
 import net.minecraft.village.MerchantRecipeList;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraftforge.common.BiomeDictionary;
 
-import industries.angelic.behavioral.core.motion.Move;
-import industries.angelic.behavioral.entity.SteerMotor;
+import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.MyrmexItems;
@@ -115,18 +113,18 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
         };
     }
 
+    public static final Behavior<EntityMyrmex> BEHAVIOR = MyrmexGoals.BEHAVIOR;
+
     public final Caste caste;
     private String hiveId = "";
     private Hive hive;
     private UUID owner;
     private int growthTicks, eggTicks, age, exposed, attackDelay, lastStage = -1;
+    private long seen;
     private EntityPlayer customer;
     private MerchantRecipeList offers;
     final RoyalFlight flight;
-    // It crawls on walls with Nimble Spiders through vanilla's AI helpers, so only its flight is Behavioral's.
-    private final SteerMotor wingbeat = new SteerMotor(this, SteerMotor.Profile.FLYER);
     boolean founding;
-    private EntityItem gathering;
     private EntityLivingBase striking;
     public int animation;
     public boolean sting;
@@ -146,19 +144,6 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             .setBaseValue(caste.damage);
         setHealth(caste.hp);
         resize();
-        tasks.addTask(1, new EntityAISwimming(this));
-        tasks.addTask(5, new EntityAIWander(this, .7) {
-
-            @Override
-            public boolean shouldExecute() {
-                return !isChild() && customer == null
-                    && getAttackTarget() == null
-                    && !hidden()
-                    && gathering == null
-                    && !flying()
-                    && super.shouldExecute();
-            }
-        });
     }
 
     @Override
@@ -402,7 +387,12 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
                 hive.join(getUniqueID());
                 setHomeArea(hive.x, hive.y, hive.z, caste == Caste.QUEEN ? 5 : 50);
             }
-            if (isChild() && ++growthTicks >= Config.larvaTicks) {
+            // Far from players it only updates once a second, but the hive grows on.
+            long now = worldObj.getTotalWorldTime();
+            int passed = seen == 0 ? 1 : (int) Math.max(1, Math.min(20, now - seen));
+            seen = now;
+            if (caste == Caste.QUEEN && hive != null) lay(passed);
+            if (isChild() && (growthTicks += passed) >= Config.larvaTicks) {
                 growthTicks = 0;
                 dataWatcher.updateObject(21, (byte) (stage() + 1));
                 resize();
@@ -424,17 +414,20 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             MathHelper.floor_double(posZ));
     }
 
+    /** Larvae, traders and sentinels in hiding stay put. */
+    boolean still() {
+        return busy() || hidden();
+    }
+
+    boolean busy() {
+        return isChild() || customer != null;
+    }
+
     @Override
-    protected void updateAITasks() {
-        super.updateAITasks();
-        if (isChild() || customer != null) {
-            getNavigator().clearPathEntity();
-            moveForward = 0;
-            if (customer != null && (!customer.isEntityAlive() || getDistanceSqToEntity(customer) > 64))
-                customer = null;
-            return;
-        }
+    protected void updateAITick() {
+        if (customer != null && (!customer.isEntityAlive() || getDistanceSqToEntity(customer) > 64)) customer = null;
         if (attackDelay > 0) attackDelay--;
+        if (busy()) return;
         if (animation > 0 && --animation == 7
             && striking != null
             && striking.isEntityAlive()
@@ -446,65 +439,61 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
                 .addPotionEffect(new PotionEffect(Potion.poison.id, 60 + caste.rank * 40, caste.rank >= 2 ? 1 : 0));
             striking = null;
         }
-        if (caste == Caste.WORKER && hive != null && forage()) return;
-        EntityLivingBase target = getAttackTarget();
-        if (target != null && (!target.isEntityAlive() || isOnSameTeam(target)
-            || getDistanceSqToEntity(target) > 1600
-            || target instanceof EntityPlayer p && friendly(p))) target = null;
-        EntityPlayer leader = owner == null ? null : worldObj.func_152378_a(owner);
-        if (target == null && (ticksExisted + getEntityId()) % 10 == 0) {
-            if (leader != null) {
-                target = leader.getAITarget();
-                if (target == null) target = leader.getLastAttacker();
-                if (target != null
-                    && (!target.isEntityAlive() || isOnSameTeam(target) || getDistanceSqToEntity(target) > 1024))
-                    target = null;
-            } else if (caste != Caste.SWARMER) {
-                double best = hidden() ? 16 : 225;
-                for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(15, 6, 15))) {
-                    EntityLivingBase e = (EntityLivingBase) o;
-                    if (!e.isEntityAlive() || isOnSameTeam(e)
-                        || !(e instanceof EntityPlayer p ? !friendly(p) : e instanceof IMob)) continue;
-                    double d = getDistanceSqToEntity(e);
-                    if (d < best && canEntityBeSeen(e)) {
-                        best = d;
-                        target = e;
-                    }
-                }
-            }
-        }
-        if (getAttackTarget() != target) setAttackTarget(target);
-        if (flight != null && flight.tick()) {
-            dataWatcher.updateObject(22, (byte) 0);
-            return;
-        }
-        if (founding && target == null && age % 60 == 0 && onFloor() && sky()) {
-            if (industries.angelic.mobrewindiceandfire.block.MyrmexNest.settle(this)) founding = false;
-        }
-        boolean air = (caste == Caste.SWARMER || caste == Caste.ROYAL && sky()) && WingSpace.canFly(this);
+        boolean calm = getAttackTarget() == null;
+        boolean courting = flight != null && flight.tick();
+        if (isDead) return;
+        if (founding && calm
+            && age % 60 == 0
+            && onFloor()
+            && sky()
+            && industries.angelic.mobrewindiceandfire.block.MyrmexNest.settle(this)) founding = false;
+        boolean air = !courting && (caste == Caste.SWARMER || caste == Caste.ROYAL && sky()) && WingSpace.canFly(this);
         if (!air && flying()) motionY = Math.min(0, motionY);
-        boolean hide = caste == Caste.SENTINEL && target == null && exposed == 0 && onFloor() && sky();
+        boolean hide = caste == Caste.SENTINEL && calm && exposed == 0 && onFloor() && sky();
         dataWatcher.updateObject(22, (byte) (air ? 2 : hide ? 1 : 0));
-        if (hide) {
-            getNavigator().clearPathEntity();
-            moveForward = 0;
-            return;
+    }
+
+    boolean fights(EntityLivingBase e) {
+        return e != null && e.isEntityAlive()
+            && !isOnSameTeam(e)
+            && getDistanceSqToEntity(e) <= 1600
+            && !(e instanceof EntityPlayer p && friendly(p));
+    }
+
+    private EntityPlayer leader() {
+        return owner == null ? null : worldObj.func_152378_a(owner);
+    }
+
+    EntityLivingBase findEnemy() {
+        EntityPlayer leader = leader();
+        if (leader != null) {
+            EntityLivingBase target = leader.getAITarget();
+            if (target == null) target = leader.getLastAttacker();
+            return fights(target) && getDistanceSqToEntity(target) <= 1024 ? target : null;
         }
-        if (target != null) {
-            if (inReach(target) && attackDelay == 0) {
-                attackDelay = 20;
-                animation = 14;
-                striking = target;
-                sting = rand.nextBoolean();
-                playSound(CommonProxy.ID + (sting ? ":myrmex.sting" : ":myrmex.bite"), 1, 1);
-                worldObj.setEntityState(this, (byte) (sting ? 42 : 41));
+        if (caste == Caste.SWARMER) return null;
+        EntityLivingBase target = null;
+        double best = hidden() ? 16 : 225;
+        for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(15, 6, 15))) {
+            EntityLivingBase e = (EntityLivingBase) o;
+            if (!(e instanceof EntityPlayer || e instanceof IMob) || !fights(e)) continue;
+            double d = getDistanceSqToEntity(e);
+            if (d < best && canEntityBeSeen(e)) {
+                best = d;
+                target = e;
             }
-            if (!air && ticksExisted % 5 == 0) getNavigator().tryMoveToEntityLiving(target, 1.15);
-            getLookHelper().setLookPositionWithEntity(target, 30, 30);
-        } else if (caste == Caste.QUEEN && hive != null) lay();
-        else if (caste == Caste.SOLDIER && (ticksExisted + getEntityId()) % 40 == 0) guard();
-        if (air && flight != null && target == null) flight.cruise();
-        else if (air) fly(target == null ? leader : target);
+        }
+        return target;
+    }
+
+    void strike(EntityLivingBase target) {
+        if (attackDelay > 0 || !inReach(target)) return;
+        attackDelay = 20;
+        animation = 14;
+        striking = target;
+        sting = rand.nextBoolean();
+        playSound(CommonProxy.ID + (sting ? ":myrmex.sting" : ":myrmex.bite"), 1, 1);
+        worldObj.setEntityState(this, (byte) (sting ? 42 : 41));
     }
 
     private boolean friendly(EntityPlayer p) {
@@ -517,48 +506,39 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
         return getDistanceSqToEntity(e) < distance * distance && canEntityBeSeen(e);
     }
 
-    private void guard() {
+    Worker strayWorker() {
         Worker nearest = null;
         double best = Double.MAX_VALUE;
         for (Object o : worldObj.getEntitiesWithinAABB(Worker.class, boundingBox.expand(20, 8, 20))) {
             Worker worker = (Worker) o;
             if (!worker.isEntityAlive() || !isOnSameTeam(worker)) continue;
             double distance = getDistanceSqToEntity(worker);
-            if (distance <= 16) return;
+            if (distance <= 16) return null;
             if (distance < best) {
                 nearest = worker;
                 best = distance;
             }
         }
-        // Escort the worker to within four blocks. An entity chase also searches for
-        // ceiling ambush routes in Nimble Spiders, even across an impassable wall.
-        if (nearest != null) getNavigator().tryMoveToXYZ(nearest.posX, nearest.boundingBox.minY, nearest.posZ, 1);
+        return nearest;
     }
 
-    private void fly(EntityLivingBase target) {
-        double x, y, z;
-        if (target != null) {
-            x = target.posX;
-            y = target.posY + target.height * .55;
-            z = target.posZ;
-            if (target instanceof EntityPlayer p && p.getUniqueID()
-                .equals(owner)) {
-                x += 2 * Math.sin(age * .05 + getEntityId());
-                z += 2 * Math.cos(age * .05 + getEntityId());
-                y += 1;
-            }
-        } else {
-            double angle = age * .025 + getEntityId();
-            x = (hive == null ? posX : hive.x) + Math.sin(angle) * 9;
-            z = (hive == null ? posZ : hive.z) + Math.cos(angle) * 9;
-            y = worldObj.getHeightValue(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)) + 4;
-        }
-        fly(x, y, z);
+    /** Where a flyer goes with nothing to fight: round its summoner, or round its hive. */
+    Vec3 course() {
+        EntityPlayer leader = leader();
+        if (leader != null) return Vec3.createVectorHelper(
+            leader.posX + 2 * Math.sin(age * .05 + getEntityId()),
+            leader.posY + leader.height * .55 + 1,
+            leader.posZ + 2 * Math.cos(age * .05 + getEntityId()));
+        double angle = age * .025 + getEntityId();
+        return Vec3.createVectorHelper(
+            (hive == null ? posX : hive.x) + Math.sin(angle) * 9,
+            worldObj.getHeightValue(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)) + 4,
+            (hive == null ? posZ : hive.z) + Math.cos(angle) * 9);
     }
 
-    void fly(double x, double y, double z) {
-        double pace = .33 / getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
-        wingbeat.commit(Move.toward(x, y, z, (float) pace));
+    /** All castes fly equally fast. */
+    double flightPace() {
+        return .33 / getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
     }
 
     @Override
@@ -588,8 +568,10 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
         }
     }
 
-    private void lay() {
-        if (climbing != null && !onFloor() || sky() || !hive.canLay() || ++eggTicks < Config.pregnantTicks) return;
+    private void lay(int ticks) {
+        if (busy() || getAttackTarget() != null || climbing != null && !onFloor() || sky() || !hive.canLay()) return;
+        eggTicks += ticks;
+        if (eggTicks < Config.pregnantTicks) return;
         EntityMyrmexEgg egg = new EntityMyrmexEgg(worldObj);
         int roll = rand.nextInt(100);
         egg.initialize(roll < 50 ? 0 : roll < 75 ? 1 : roll < 90 ? 3 : 2, jungle(), hive, null);
@@ -604,49 +586,45 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
         else eggTicks = Math.max(0, Config.pregnantTicks - 60);
     }
 
-    private boolean forage() {
-        int color = jungle() ? 1 : 0;
-        if (getHeldItem() != null) {
-            if (ticksExisted % 10 == 0 && worldObj.blockExists(hive.x + 5, hive.y, hive.z - 4)
-                && worldObj.getTileEntity(hive.x + 5, hive.y, hive.z - 4) instanceof TileEntityChest chest) {
-                if (getDistanceSq(hive.x + 5.5, hive.y, hive.z - 3.5) > 5)
-                    getNavigator().tryMoveToXYZ(hive.x + 5.5, hive.y, hive.z - 2.5, 1);
-                else for (int i = 0; i < chest.getSizeInventory(); i++) if (chest.getStackInSlot(i) == null) {
-                    chest.setInventorySlotContents(i, getHeldItem());
-                    chest.markDirty();
-                    setCurrentItemOrArmor(0, null);
-                    break;
-                }
+    TileEntityChest pantry() {
+        return hive != null && worldObj.blockExists(hive.x + 5, hive.y, hive.z - 4)
+            && worldObj.getTileEntity(hive.x + 5, hive.y, hive.z - 4) instanceof TileEntityChest chest ? chest : null;
+    }
+
+    void store(TileEntityChest chest) {
+        for (int i = 0; i < chest.getSizeInventory(); i++) if (chest.getStackInSlot(i) == null) {
+            chest.setInventorySlotContents(i, getHeldItem());
+            chest.markDirty();
+            setCurrentItemOrArmor(0, null);
+            return;
+        }
+    }
+
+    private boolean gift(EntityItem item) {
+        return item.getEntityItem()
+            .getItem() == MyrmexItems.resin[jungle() ? 1 : 0];
+    }
+
+    EntityItem findGoods() {
+        EntityItem found = null;
+        double best = 12 * 12;
+        for (Object o : worldObj.getEntitiesWithinAABB(EntityItem.class, boundingBox.expand(12, 5, 12))) {
+            EntityItem item = (EntityItem) o;
+            if (!gift(item) && (!(item.getEntityItem()
+                .getItem() instanceof ItemFood) || getHeldItem() != null || getAttackTarget() != null)) continue;
+            double d = getDistanceSqToEntity(item);
+            if (d < best && canEntityBeSeen(item)) {
+                found = item;
+                best = d;
             }
         }
-        if (gathering == null && ticksExisted % 8 == 0) {
-            double best = 12 * 12;
-            for (Object o : worldObj.getEntitiesWithinAABB(EntityItem.class, boundingBox.expand(12, 5, 12))) {
-                EntityItem item = (EntityItem) o;
-                boolean gift = item.getEntityItem()
-                    .getItem() == MyrmexItems.resin[color];
-                if (!gift && (!(item.getEntityItem()
-                    .getItem() instanceof ItemFood) || getHeldItem() != null || getAttackTarget() != null)) continue;
-                double d = getDistanceSqToEntity(item);
-                if (d < best && canEntityBeSeen(item)) {
-                    gathering = item;
-                    best = d;
-                }
-            }
-        }
-        if (gathering == null) return false;
-        if (gathering.isDead || gathering.getEntityItem().stackSize <= 0 || getDistanceSqToEntity(gathering) > 225) {
-            gathering = null;
-            return false;
-        }
-        if (getDistanceSqToEntity(gathering) > 2) {
-            if (ticksExisted % 8 == 0
-                && !getNavigator().tryMoveToXYZ(gathering.posX, gathering.posY, gathering.posZ, 1)) gathering = null;
-            return gathering != null;
-        }
-        ItemStack stack = gathering.getEntityItem();
-        if (stack.getItem() == MyrmexItems.resin[color]) {
-            String name = gathering.func_145800_j();
+        return found;
+    }
+
+    void collect(EntityItem item) {
+        ItemStack stack = item.getEntityItem();
+        if (gift(item)) {
+            String name = item.func_145800_j();
             EntityPlayer p = name == null ? null : worldObj.getPlayerEntityByName(name);
             if (p != null) {
                 hive.adjust(p, 5);
@@ -656,10 +634,8 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             playSound("mob.slime.small", 1, 1);
         } else if (getHeldItem() == null && stack.getItem() instanceof ItemFood)
             setCurrentItemOrArmor(0, stack.splitStack(1));
-        if (stack.stackSize <= 0) gathering.setDead();
-        else gathering.setEntityItemStack(stack.copy());
-        gathering = null;
-        return true;
+        if (stack.stackSize <= 0) item.setDead();
+        else item.setEntityItemStack(stack.copy());
     }
 
     @Override

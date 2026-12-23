@@ -19,7 +19,9 @@ dependencies {
     compileOnly("com.mitchej123:supernova:0.1.2:api") { transitive = false }
     compileOnly("org.joml:joml:1.10.9")
     compileOnly("com.github.GTNewHorizons:Angelica:2.2.59:dev") { transitive = false }
-    compileOnly("industries.angelic.nimblespiders:NimbleSpiders:841623a-snapshot:dev") { transitive = false }
+    // -PwithNimble has dev runs and game tests climb.
+    def nimbleScope = project.hasProperty("withNimble") ? "devOnlyNonPublishable" : "compileOnly"
+    "$nimbleScope"("industries.angelic.nimblespiders:NimbleSpiders:841623a-snapshot:dev") { transitive = false }
     compileOnly("industries.angelic.biomic:Biomic:8206dd9-snapshot:dev") { transitive = false }
 
     // Compile + runtime

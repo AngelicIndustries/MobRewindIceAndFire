@@ -1,6 +1,7 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
 import industries.angelic.mobrewindiceandfire.entity.MyrmexHives.Hive;
@@ -11,7 +12,7 @@ final class RoyalFlight {
     private EntityMyrmex partner;
     private int courtship, pursuit;
     private double centerX, centerZ;
-    private boolean centered;
+    private boolean centered, courting;
     int released;
 
     RoyalFlight(EntityMyrmex royal) {
@@ -64,20 +65,33 @@ final class RoyalFlight {
         }
     }
 
+    /** Whether it would fly but for the roof over it. */
+    boolean grounded() {
+        return available() && !royal.flying() && !royal.sky();
+    }
+
+    boolean courting() {
+        return courting && partner != null;
+    }
+
+    EntityMyrmex partner() {
+        return partner;
+    }
+
+    /** Whether it is down with its partner. */
     boolean tick() {
+        courting = court();
+        return courting;
+    }
+
+    private boolean court() {
         if (!available()) {
             separate();
             return false;
         }
-        Hive home = royal.hive();
         World world = royal.worldObj;
         if (!royal.sky() || !WingSpace.canFly(royal)) {
             separate();
-            if (home != null && royal.ticksExisted % 60 == 0
-                && royal.getNavigator()
-                    .noPath())
-                royal.getNavigator()
-                    .tryMoveToXYZ(home.x + 5.5, home.y + 10, home.z + 5.5, 1);
             return false;
         }
         released = Math.min(400, released + 1);
@@ -93,11 +107,6 @@ final class RoyalFlight {
             courtship = 0;
             return false;
         }
-        royal.getNavigator()
-            .clearPathEntity();
-        royal.getLookHelper()
-            .setLookPositionWithEntity(partner, 35, 30);
-        royal.moveForward = 0;
         royal.motionX *= .65;
         royal.motionZ *= .65;
         if (royal.onFloor() && partner.onFloor() && royal.getEntityId() < partner.getEntityId()) {
@@ -119,11 +128,8 @@ final class RoyalFlight {
         return true;
     }
 
-    void cruise() {
-        if (partner != null) {
-            royal.fly(partner.posX, partner.posY, partner.posZ);
-            return;
-        }
+    Vec3 course() {
+        if (partner != null) return Vec3.createVectorHelper(partner.posX, partner.posY, partner.posZ);
         if (!centered) {
             centered = true;
             centerX = royal.posX;
@@ -136,6 +142,6 @@ final class RoyalFlight {
         double z = (hive == null ? centerZ : hive.z) + Math.cos(angle) * radius;
         double y = royal.worldObj
             .getHeightValue(MathHelper.floor_double(royal.posX), MathHelper.floor_double(royal.posZ)) + 4;
-        royal.fly(x, y, z);
+        return Vec3.createVectorHelper(x, y, z);
     }
 }

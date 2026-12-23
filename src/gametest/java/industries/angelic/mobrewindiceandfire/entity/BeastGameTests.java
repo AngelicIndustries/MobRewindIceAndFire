@@ -1,11 +1,15 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntityChest;
 
 import industries.angelic.behavioral.gametest.GameTest;
 import industries.angelic.behavioral.gametest.TestContext;
@@ -16,7 +20,7 @@ public final class BeastGameTests {
 
     private BeastGameTests() {}
 
-    private static void steady(TestContext t, EntityLiving mob) {
+    static void steady(TestContext t, EntityLiving mob) {
         t.always(
             "its brain runs",
             () -> !t.brain(mob)
@@ -27,7 +31,7 @@ public final class BeastGameTests {
                 .foreignWrites() == 0);
     }
 
-    private static void night(TestContext t) {
+    static void night(TestContext t) {
         long time = t.world()
             .getWorldTime();
         t.world()
@@ -194,6 +198,81 @@ public final class BeastGameTests {
         double y = mob.posY;
         t.sequence()
             .waitUntil("it flies", () -> mob.flying() && mob.posY > y + 2, 280)
+            .succeed();
+    }
+
+    @GameTest(timeout = 400, description = "a scuttler walks up to a player and strikes")
+    public static void scuttlerAttacks(TestContext t) {
+        hunts(t, t.spawn(EntityDread.Scuttler::new, 0, 0));
+    }
+
+    @GameTest(timeout = 400, description = "a myrmex soldier attacks a stranger")
+    public static void soldierAttacks(TestContext t) {
+        hunts(t, t.spawn(EntityMyrmex.Soldier::new, 0, 0));
+    }
+
+    @GameTest(timeout = 400, description = "a swarmer goes for what hurt its summoner")
+    public static void swarmerDefendsItsSummoner(TestContext t) {
+        EntityPlayer owner = t.player("Owner", 0, 4)
+            .undying()
+            .entity();
+        EntityPig foe = t.spawnVanilla(EntityPig::new, 0, 8);
+        EntityMyrmex mob = t.spawn(EntityMyrmex.Swarmer::new, 0, 0);
+        mob.summon(owner);
+        steady(t, mob);
+        t.sequence()
+            .then(() -> owner.setRevengeTarget(foe))
+            .waitUntil("it stings", () -> foe.getHealth() < foe.getMaxHealth(), 350)
+            .succeed();
+    }
+
+    private static MyrmexHives.Hive hive(TestContext t) {
+        return MyrmexHives.get(t.world())
+            .found((int) Math.floor(t.x(0)), (int) t.y(0), (int) Math.floor(t.z(0)), false);
+    }
+
+    @GameTest(timeout = 700, description = "a myrmex worker carries food to the hive's chest")
+    public static void workerStoresFood(TestContext t) {
+        MyrmexHives.Hive hive = hive(t);
+        t.world()
+            .setBlock(hive.x + 5, hive.y, hive.z - 4, Blocks.chest);
+        EntityMyrmex mob = t.spawn(EntityMyrmex.Worker::new, 0, 0);
+        mob.initialize(false, hive, 2);
+        steady(t, mob);
+        EntityItem food = new EntityItem(t.world(), t.x(-5), t.y(0) + .2, t.z(3), new ItemStack(Items.cooked_beef));
+        t.world()
+            .spawnEntityInWorld(food);
+        TileEntityChest chest = (TileEntityChest) t.world()
+            .getTileEntity(hive.x + 5, hive.y, hive.z - 4);
+        t.sequence()
+            .waitUntil("it picks the food up", () -> mob.getHeldItem() != null, 300)
+            .waitUntil("the food is in the chest", () -> chest.getStackInSlot(0) != null, 350)
+            .then(() -> t.check(mob.getHeldItem() == null, "it still holds food"))
+            .succeed();
+    }
+
+    @GameTest(timeout = 300, description = "a sentinel hides under open sky and comes out to fight")
+    public static void sentinelHides(TestContext t) {
+        EntityMyrmex mob = t.spawn(EntityMyrmex.Sentinel::new, 0, 0);
+        steady(t, mob);
+        EntityPig[] foe = new EntityPig[1];
+        t.sequence()
+            .waitUntil("it hides", mob::hidden, 100)
+            .then(() -> {
+                foe[0] = t.spawnVanilla(EntityPig::new, 0, 5);
+                mob.setAttackTarget(foe[0]);
+            })
+            .waitUntil("it strikes", () -> foe[0].getHealth() < foe[0].getMaxHealth(), 180)
+            .then(() -> t.check(!mob.hidden(), "it fights in hiding"))
+            .succeed();
+    }
+
+    @GameTest(timeout = 300, description = "a soldier goes to a worker without an escort")
+    public static void soldierEscorts(TestContext t) {
+        EntityMyrmex worker = t.spawn(EntityMyrmex.Worker::new, 0, 9);
+        EntityMyrmex mob = t.spawn(EntityMyrmex.Soldier::new, 0, -6);
+        t.sequence()
+            .waitUntil("it is with the worker", () -> mob.getDistanceSqToEntity(worker) < 25, 280)
             .succeed();
     }
 }

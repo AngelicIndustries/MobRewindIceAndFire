@@ -45,6 +45,8 @@ public final class IafGameTests {
         GameTests.register(IafGameTests.class);
         GameTests.register(DragonFlightGameTests.class);
         GameTests.register(BeastGameTests.class);
+        if (Loader.isModLoaded("nimble-spiders"))
+            GameTests.register(industries.angelic.mobrewindiceandfire.entity.ClimberGameTests.class);
         GameTests.register(FlyerGameTests.class);
     }
 

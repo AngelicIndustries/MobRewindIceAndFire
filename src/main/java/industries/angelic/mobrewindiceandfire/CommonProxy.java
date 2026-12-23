@@ -331,9 +331,11 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         Replacements.own(ID + ".dread_thrall", EntityDread.Thrall.class, EntityDread.MELEE);
         Replacements.own(ID + ".dread_ghoul", EntityDread.Ghoul.class, EntityDread.MELEE);
         Replacements.own(ID + ".dread_beast", EntityDread.Beast.class, EntityDread.MELEE);
+        Replacements.own(ID + ".dread_scuttler", EntityDread.Scuttler.class, EntityDread.MELEE);
         Replacements.own(ID + ".dread_knight", EntityDread.Knight.class, EntityDread.Knight.BEHAVIOR);
         Replacements.own(ID + ".dread_lich", EntityDreadLich.class, EntityDreadLich.BEHAVIOR);
         Replacements.own(ID + ".dread_horse", EntityDreadHorse.class, EntityDreadHorse.BEHAVIOR);
+        Replacements.own(ID + ".myrmex", EntityMyrmex.class, EntityMyrmex.BEHAVIOR);
         Replacements.own(ID + ".sea_serpent", EntitySeaSerpent.class, EntitySeaSerpent.BEHAVIOR);
         dust = item("pixie_dust", new Item());
         wings = item("pixie_wings", new Item());

@@ -1,6 +1,9 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.lang.reflect.Method;
+
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.ai.EntityLookHelper;
 import net.minecraft.entity.ai.EntityMoveHelper;
 import net.minecraft.pathfinding.PathNavigate;
@@ -8,6 +11,7 @@ import net.minecraft.util.MathHelper;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Optional;
+import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.nimblespiders.common.Config;
 import industries.angelic.nimblespiders.common.entity.mob.ClimberAccess;
@@ -28,10 +32,21 @@ final class Nimble {
 
         Nimble climbing();
 
+        /** Lets a brain walk by Nimble Spiders' navigator and controllers, for those of its mobs that have them. */
+        static <E extends EntityLiving> Behavior.Builder<E> climbs(Behavior.Builder<E> behavior) {
+            if (Brains.OWN_HELPERS != null) try {
+                Brains.OWN_HELPERS.invoke(behavior);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            return behavior;
+        }
+
         // Check before loading Nimble itself. Its constructor needs the optional navigator and controllers.
         static Nimble attach(EntityCreature mob, double speed) {
-            if (!Content.nimbleSpiders || !Loader.isModLoaded("nimble-spiders") || !Config.isEnabled(mob.getClass()))
-                return null;
+            if (!Content.nimbleSpiders || !Loader.isModLoaded("nimble-spiders")
+                || Brains.OWN_HELPERS == null
+                || !Config.isEnabled(mob.getClass())) return null;
             return new Nimble(mob, speed);
         }
 
@@ -39,6 +54,20 @@ final class Nimble {
         @Optional.Method(modid = "nimble-spiders")
         default SpiderClimber nimblespiders$getClimber() {
             return climbing() == null ? null : climbing().state;
+        }
+    }
+
+    /** The pinned Behavioral release predates this. Without it brains can't climb, so nothing attaches. */
+    private static final class Brains {
+
+        static final Method OWN_HELPERS = find();
+
+        private static Method find() {
+            try {
+                return Behavior.Builder.class.getMethod("ownHelpers");
+            } catch (NoSuchMethodException older) {
+                return null;
+            }
         }
     }
 

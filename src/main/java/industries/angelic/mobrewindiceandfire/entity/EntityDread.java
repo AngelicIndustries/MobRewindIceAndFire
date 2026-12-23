@@ -10,13 +10,6 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EnumCreatureAttribute;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIAttackOnCollide;
-import net.minecraft.entity.ai.EntityAIBase;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAILookIdle;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
-import net.minecraft.entity.ai.EntityAISwimming;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.passive.EntityAnimal;
@@ -78,47 +71,48 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
 
     /** The dread's common goals, with how each kind fights. */
     static <E extends EntityDread> Behavior<E> behavior(Function<String, ? extends ModernGoal<E>> fight) {
-        return Behavior.<E>builder(
-            Nodes.parallel(
-                "ai",
-                ModernGoals.<E>targetSelector()
-                    .add(0, "orders", OrdersGoal::new)
-                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
-                    .add(
-                        2,
-                        "players",
-                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityPlayer.class, 10, true, e -> true))
-                    .add(
-                        3,
-                        "living",
-                        p -> new TargetGoals.NearestAttackable<E, EntityLiving>(
-                            p,
-                            NAV,
-                            EntityLiving.class,
-                            20,
-                            true,
-                            e -> true) {
+        return Nimble.Host.climbs(
+            Behavior.<E>builder(
+                Nodes.parallel(
+                    "ai",
+                    ModernGoals.<E>targetSelector()
+                        .add(0, "orders", OrdersGoal::new)
+                        .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                        .add(
+                            2,
+                            "players",
+                            p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityPlayer.class, 10, true, e -> true))
+                        .add(
+                            3,
+                            "living",
+                            p -> new TargetGoals.NearestAttackable<E, EntityLiving>(
+                                p,
+                                NAV,
+                                EntityLiving.class,
+                                20,
+                                true,
+                                e -> true) {
 
-                            @Override
-                            protected boolean canAttack(EntityLivingBase prey) {
-                                return mob.hunts(prey) && super.canAttack(prey);
-                            }
-                        })
-                    .build(),
-                ModernGoals.<E>goalSelector()
-                    .add(1, "float", p -> new FloatGoal<>(p, NAV))
-                    .add(2, "fight", fight)
-                    .add(4, "follow", FollowLeaderGoal::new)
-                    .add(5, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
-                    .add(6, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
-                    .build(),
-                ModernGoals.controls(mob -> mob.ridingEntity != null)))
+                                @Override
+                                protected boolean canAttack(EntityLivingBase prey) {
+                                    return mob.hunts(prey) && super.canAttack(prey);
+                                }
+                            })
+                        .build(),
+                    ModernGoals.<E>goalSelector()
+                        .add(1, "float", p -> new FloatGoal<>(p, NAV))
+                        .add(2, "fight", fight)
+                        .add(4, "follow", FollowLeaderGoal::new)
+                        .add(5, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
+                        .add(6, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
+                        .build(),
+                    ModernGoals.controls(mob -> mob.ridingEntity != null))))
             .walk(WalkProfile.NATURAL)
             .rotationOwnedByMobWhile(mob -> mob.ridingEntity != null)
             .build();
     }
 
-    /** Thralls, ghouls and beasts. */
+    /** Thralls, ghouls, beasts and scuttlers. */
     public static final Behavior<EntityDread> MELEE = behavior(p -> new MeleeAttackGoal<>(p, NAV, 1, true));
 
     boolean hunts(EntityLivingBase e) {
@@ -224,86 +218,6 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         public Scuttler(World w) {
             super(w, Kind.SCUTTLER);
             climbing = Nimble.Host.attach(this, kind.speed);
-            // Nimble Spiders walks walls with vanilla's AI helpers, which a brain would leave idle.
-            tasks.addTask(1, new EntityAISwimming(this));
-            tasks.addTask(2, climbing == null ? new EntityAIAttackOnCollide(this, 1, true) : new ClimbingMelee());
-            tasks.addTask(5, new EntityAIWander(this, .8));
-            tasks.addTask(6, new EntityAILookIdle(this));
-            targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
-            targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 10, true));
-            targetTasks.addTask(
-                3,
-                new EntityAINearestAttackableTarget(
-                    this,
-                    EntityLiving.class,
-                    20,
-                    true,
-                    false,
-                    e -> e instanceof EntityLivingBase living && hunts(living)));
-        }
-
-        // Vanilla probes a complete path before starting and adds ten ticks of
-        // backoff each time a queued route has no endpoint yet. A moving target
-        // must not starve the current search or permanently slow down pursuit.
-        private final class ClimbingMelee extends EntityAIBase {
-
-            private EntityLivingBase pursuit;
-            private int repath;
-
-            ClimbingMelee() {
-                setMutexBits(3);
-            }
-
-            @Override
-            public boolean shouldExecute() {
-                EntityLivingBase enemy = getAttackTarget();
-                return enemy != null && enemy.isEntityAlive();
-            }
-
-            @Override
-            public boolean continueExecuting() {
-                if (!shouldExecute()) return false;
-                EntityLivingBase enemy = getAttackTarget();
-                return isWithinHomeDistance(
-                    MathHelper.floor_double(enemy.posX),
-                    MathHelper.floor_double(enemy.posY),
-                    MathHelper.floor_double(enemy.posZ));
-            }
-
-            @Override
-            public void resetTask() {
-                pursuit = null;
-                getNavigator().clearPathEntity();
-            }
-
-            @Override
-            public void updateTask() {
-                EntityLivingBase enemy = getAttackTarget();
-                if (enemy == null) return;
-                getLookHelper().setLookPositionWithEntity(enemy, 30, 30);
-                if (pursuit != enemy
-                    || (--repath <= 0 && (getNavigator().noPath() || getNavigator().getPath() != null))) {
-                    pursuit = enemy;
-                    repath = 10 + rand.nextInt(5);
-                    getNavigator().tryMoveToEntityLiving(enemy, 1);
-                }
-                // EntityDread owns the strike animation, damage frame and cooldown.
-                if (getDistanceSq(enemy.posX, enemy.boundingBox.minY, enemy.posZ) <= 4 * width * width + enemy.width)
-                    attackEntityAsMob(enemy);
-            }
-        }
-
-        @Override
-        protected void updateAITasks() {
-            super.updateAITasks();
-            if (ticksExisted % 20 == 0) {
-                EntityDreadLich owner = commander();
-                if (owner != null) {
-                    if (owner.getAttackTarget() != null) setAttackTarget(owner.getAttackTarget());
-                    else if (getAttackTarget() == null && getDistanceSqToEntity(owner) > 100)
-                        getNavigator().tryMoveToEntityLiving(owner, 1);
-                }
-            }
         }
 
         @Override
