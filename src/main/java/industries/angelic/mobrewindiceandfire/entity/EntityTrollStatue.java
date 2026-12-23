@@ -16,12 +16,13 @@ import net.minecraft.world.World;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
-public final class EntityTrollStatue extends EntityLiving {
+public final class EntityTrollStatue extends EntityLiving implements HitPart.BoundedOwner {
 
     private int cracks;
 
     public EntityTrollStatue(World w) {
         super(w);
+        targets = CreatureParts.create(this);
         setSize(1.2F, 3.5F);
         isImmuneToFire = true;
         func_110163_bv();
@@ -107,5 +108,23 @@ public final class EntityTrollStatue extends EntityLiving {
         super.readEntityFromNBT(n);
         setVariant(n.getInteger("Variant"));
         cracks = n.getInteger("Cracks");
+    }
+
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (targets != null) targets.place(this);
     }
 }

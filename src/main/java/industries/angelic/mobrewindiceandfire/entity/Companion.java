@@ -14,8 +14,9 @@ import industries.angelic.behavioral.entity.MobLocomotion;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Habitat;
 
-public abstract class Companion extends EntityTameable {
+public abstract class Companion extends EntityTameable implements HitPart.BoundedOwner {
 
+    private final AirTravel air;
     private final String species;
     private final int variants;
     protected double goalX, goalY, goalZ;
@@ -25,6 +26,9 @@ public abstract class Companion extends EntityTameable {
 
     protected Companion(World world, String name, float w, float h, int count) {
         super(world);
+        targets = CreatureParts.create(this);
+        wings = WingSpace.create(this);
+        air = wings == null ? null : new AirTravel(this);
         species = name;
         variants = count;
         setSize(w, h);
@@ -122,18 +126,31 @@ public abstract class Companion extends EntityTameable {
     }
 
     protected final void glide(double vx, double vy, double vz, double gain) {
-        motionX += (vx - motionX) * gain;
-        motionY += (vy - motionY) * gain;
+        boolean flying = this instanceof EntityPixie || this instanceof Mount m && m.airborne();
+        if (flying && !WingSpace.canFly(this)) {
+            if (this instanceof Mount m) m.fly(false);
+            motionY = Math.min(0, motionY);
+            walk(0, 0);
+            return;
+        }
+        if (flying) air.approach(vx, vy, vz, gain);
+        else {
+            motionX += (vx - motionX) * gain;
+            motionY += (vy - motionY) * gain;
+            motionZ += (vz - motionZ) * gain;
+        }
         motionY = limitAscent(motionY);
-        motionZ += (vz - motionZ) * gain;
         if (riddenByEntity == null && motionX * motionX + motionZ * motionZ > .0004) {
             float desired = (float) Math.toDegrees(Math.atan2(-motionX, motionZ));
             rotationYaw += MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(desired - rotationYaw), -14, 14);
             rotationYawHead = renderYawOffset = rotationYaw;
         }
-        moveEntity(motionX, motionY, motionZ);
-        fallDistance = 0;
-        MobLocomotion.updateHorizontalGait(this);
+        if (flying) air.move();
+        else {
+            moveEntity(motionX, motionY, motionZ);
+            fallDistance = 0;
+            MobLocomotion.updateHorizontalGait(this);
+        }
     }
 
     protected final void seek(double x, double y, double z, double speed) {
@@ -246,7 +263,14 @@ public abstract class Companion extends EntityTameable {
     @Override
     public void moveEntityWithHeading(float side, float forward) {
         if (worldObj.isRemote) MobLocomotion.updateHorizontalGait(this);
-        else travel(side, forward);
+        else {
+            if (wings != null && this instanceof Mount m && m.airborne() && !WingSpace.canFly(this)) {
+                m.fly(false);
+                motionY = Math.min(motionY, 0);
+                fallDistance = 0;
+            }
+            travel(side, forward);
+        }
     }
 
     protected void dropRoll(net.minecraft.item.Item item, int max, int looting) {
@@ -258,5 +282,30 @@ public abstract class Companion extends EntityTameable {
 
     protected void walk(float side, float forward) {
         super.moveEntityWithHeading(side, forward);
+    }
+
+    final WingSpace wings;
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, targets == null ? null : targets.clearance, dx, dy, dz, super::moveEntity);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (wings != null) wings.update(this);
+        if (targets != null) targets.place(this);
     }
 }

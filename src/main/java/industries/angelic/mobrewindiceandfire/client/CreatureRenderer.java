@@ -20,6 +20,7 @@ import industries.angelic.mobrewindiceandfire.entity.EntityHippocampus;
 import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
 import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianBird;
 import industries.angelic.mobrewindiceandfire.entity.Mount;
+import industries.angelic.mobrewindiceandfire.entity.Wingbeat;
 
 public final class CreatureRenderer extends RenderLiving {
 
@@ -118,6 +119,7 @@ public final class CreatureRenderer extends RenderLiving {
     @Override
     protected void preRenderCallback(EntityLivingBase entity, float partial) {
         float size = entity.isChild() ? scale * .5F : scale;
+        GL11.glTranslatef(0, -Wingbeat.lift(entity, partial), 0);
         GL11.glScalef(size, size, size);
     }
 

@@ -17,7 +17,7 @@ public final class MonsterRenderer extends EyeRenderer {
     private static final String[] COLORS = { "white", "blue", "green" };
 
     public MonsterRenderer(boolean ghost) {
-        super(ghost ? new GhostModel() : new TrollModel(), ghost ? 0 : .9F);
+        super(ghost ? new GhostModel() : new CompanionModel("Troll", 33), ghost ? 0 : .9F);
         setRenderPassModel(mainModel);
     }
 
@@ -99,41 +99,4 @@ public final class MonsterRenderer extends EyeRenderer {
         }
     }
 
-    private static final class TrollModel extends CitadelRig {
-
-        TrollModel() {
-            super("Troll", 33);
-        }
-
-        @Override
-        public void setupAnim(EntityLivingBase e, float stride, float amount, float age, float yaw, float pitch) {
-            resetToDefaultPose();
-            part("log1").showModel = e instanceof EntityTroll;
-            if (!(e instanceof EntityTroll troll)) {
-                part("upperBody").rotateAngleX += .32F;
-                part("leftarm").rotateAngleX -= 1.65F;
-                part("rightarm").rotateAngleX -= 1.8F;
-                part("jaw").rotateAngleX += .48F;
-                return;
-            }
-            faceTarget(yaw, pitch, 2, part("head"));
-            float gait = amount * MathHelper.sin(stride * .42F);
-            part("leftleg").rotateAngleX += gait;
-            part("rightleg").rotateAngleX -= gait;
-            part("leftarm").rotateAngleX -= gait * .7F;
-            part("upperBody").rotateAngleY += gait * .18F;
-            part("jaw").rotateAngleX += .07F * MathHelper.sin(age * .08F);
-            if (troll.animation > 0) {
-                float frame = 20 - troll.animation + age - e.ticksExisted;
-                float raise = Math.min(1, frame / 7);
-                float slam = MathHelper.clamp_float((frame - 7) / 3, 0, 1);
-                float blend = Math.min(1, (20 - frame) / 8);
-                part("rightarm").rotateAngleX += (-1.9F * raise + 1.7F * slam) * blend;
-                part("rightarm2").rotateAngleX += 1.45F * slam * blend;
-                if (troll.horizontal) part("upperBody").rotateAngleY += (-1.2F * raise + 2.4F * slam) * blend;
-                else part("upperBody").rotateAngleX += (-.5F * raise + 1.15F * slam) * blend;
-                part("jaw").rotateAngleX += .45F * blend;
-            }
-        }
-    }
 }

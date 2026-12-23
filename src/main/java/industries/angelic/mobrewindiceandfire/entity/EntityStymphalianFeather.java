@@ -34,7 +34,7 @@ public final class EntityStymphalianFeather extends EntityThrowable {
 
     @Override
     protected void onImpact(MovingObjectPosition hit) {
-        if (worldObj.isRemote || hit.entityHit instanceof EntityStymphalianBird) return;
+        if (worldObj.isRemote || HitPart.target(hit.entityHit) instanceof EntityStymphalianBird) return;
         if (hit.entityHit != null)
             hit.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), 2);
         if (rand.nextInt(25) == 0 && worldObj.getGameRules()

@@ -10,6 +10,7 @@ import net.minecraftforge.common.BiomeDictionary;
 
 import cpw.mods.fml.common.IWorldGenerator;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntitySeaSerpent;
 
@@ -23,6 +24,7 @@ public final class OceanEncounter implements IWorldGenerator {
 
     @Override
     public void generate(Random rng, int cx, int cz, World w, IChunkProvider generator, IChunkProvider provider) {
+        if (!(Content.naturalSpawns && Content.serpents)) return;
         if (Config.serpentChance == 0 || w.provider.dimensionId != 0 || rng.nextInt(Config.serpentChance) != 0) return;
         int x = cx * 16 + 8, z = cz * 16 + 8;
         if (nearSpawn(w, x, z)) return;

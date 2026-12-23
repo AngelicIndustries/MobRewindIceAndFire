@@ -35,9 +35,11 @@ public final class DragonItems {
         horn = CommonProxy.item("dragon_horn", new Horn());
         staff = CommonProxy.item("dragon_stick", new Item().setMaxStackSize(1));
         flute = CommonProxy.item("dragon_flute", new Flute());
+        Content.allow(Content.dragons, bone, meal, sickly, creativeMeal, horn, staff, flute);
         String[] dishes = { "fire_stew", "frost_stew", "lightning_stew" };
         for (EntityIafDragon.Element element : EntityIafDragon.Element.values()) {
             int j = element.ordinal();
+            boolean active = Content.dragon(element);
             flesh[j] = CommonProxy.item(element.name + "_dragon_flesh", new net.minecraft.item.ItemFood(8, .8F, true) {
 
                 @Override
@@ -58,7 +60,7 @@ public final class DragonItems {
             crystal[j] = CommonProxy.item(
                 "summoning_crystal_" + element.name,
                 new industries.angelic.mobrewindiceandfire.entity.SummoningCrystal(element));
-            GameRegistry.addRecipe(
+            if (active && Content.recipes) GameRegistry.addRecipe(
                 new net.minecraftforge.oredict.ShapelessOreRecipe(
                     new ItemStack(crystal[j]),
                     blood[j],
@@ -67,22 +69,29 @@ public final class DragonItems {
                     "gemEmerald"));
             skull[j] = CommonProxy.item("dragon_skull_" + element.name, new Item());
             stew[j] = CommonProxy.item(dishes[j], new Item().setMaxStackSize(1));
-            GameRegistry.addRecipe(new ItemStack(staff), "S", "T", "T", 'S', skull[j], 'T', Items.stick);
+            Content.allow(active, flesh[j], heart[j], blood[j], crystal[j], skull[j], stew[j]);
+            if (active && Content.recipes)
+                GameRegistry.addRecipe(new ItemStack(staff), "S", "T", "T", 'S', skull[j], 'T', Items.stick);
             for (int k = 0; k < 4; k++) {
                 int i = j * 4 + k;
                 egg[i] = CommonProxy.item("dragonegg_" + element.colors[k], new Egg(i));
                 scales[i] = CommonProxy.item("scales_" + element.colors[k], new Item());
+                Content.allow(active, egg[i], scales[i]);
             }
         }
+        if (!Content.dragons || !Content.recipes) return;
         GameRegistry.addRecipe(new ItemStack(flute), "B  ", " B ", "  I", 'B', bone, 'I', Items.iron_ingot);
         GameRegistry.addRecipe(new ItemStack(horn), "  B", " BB", "IB ", 'B', bone, 'I', Items.stick);
         for (Item meat : new Item[] { Items.porkchop, Items.beef, Items.chicken, Items.cooked_porkchop,
             Items.cooked_beef, Items.cooked_chicken })
             GameRegistry.addRecipe(new ItemStack(meal), "BMB", "MBM", "BMB", 'B', Items.bone, 'M', meat);
         GameRegistry.addShapelessRecipe(new ItemStack(sickly), meal, Items.poisonous_potato);
-        GameRegistry.addShapelessRecipe(new ItemStack(stew[0]), Items.bowl, Items.blaze_rod, Blocks.red_flower);
-        GameRegistry.addShapelessRecipe(new ItemStack(stew[1]), Items.bowl, Items.quartz, Blocks.red_flower);
-        GameRegistry.addShapelessRecipe(new ItemStack(stew[2]), Items.bowl, Items.gold_ingot, Blocks.yellow_flower);
+        if (Content.fire)
+            GameRegistry.addShapelessRecipe(new ItemStack(stew[0]), Items.bowl, Items.blaze_rod, Blocks.red_flower);
+        if (Content.ice)
+            GameRegistry.addShapelessRecipe(new ItemStack(stew[1]), Items.bowl, Items.quartz, Blocks.red_flower);
+        if (Content.lightning)
+            GameRegistry.addShapelessRecipe(new ItemStack(stew[2]), Items.bowl, Items.gold_ingot, Blocks.yellow_flower);
     }
 
     private static final class Egg extends Item {
@@ -209,7 +218,7 @@ public final class DragonItems {
                 return false;
             if (w.isRemote) return true;
             int type = tag.getInteger("Element");
-            if (type < 0 || type >= 3) return false;
+            if (type < 0 || type >= 3 || !Content.dragon(EntityIafDragon.Element.values()[type])) return false;
             EntityIafDragon mob = EntityIafDragon.Element.values()[type].create(w);
             mob.readEntityFromNBT(tag.getCompoundTag("Dragon"));
             if (!mob.owns(p)) return false;

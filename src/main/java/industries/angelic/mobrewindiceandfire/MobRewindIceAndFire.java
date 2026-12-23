@@ -40,6 +40,7 @@ public final class MobRewindIceAndFire {
 
     @Mod.EventHandler
     public void messages(FMLInterModComms.IMCEvent event) {
+        if (!Content.critterJars) return;
         for (FMLInterModComms.IMCMessage message : event.getMessages()) {
             if (!"adventuraarcanacore".equals(message.getSender())) continue;
             if ("sharedCritterJar".equals(message.key) && message.isItemStackMessage())

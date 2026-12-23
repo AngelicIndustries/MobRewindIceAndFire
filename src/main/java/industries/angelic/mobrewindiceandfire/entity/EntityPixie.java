@@ -219,4 +219,9 @@ public final class EntityPixie extends Companion {
     public int angelica$getLuminanceRGB() {
         return CreatureLights.color(this);
     }
+
+    @Override
+    public float getCollisionBorderSize() {
+        return .18F;
+    }
 }

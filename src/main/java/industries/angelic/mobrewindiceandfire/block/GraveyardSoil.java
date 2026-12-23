@@ -25,6 +25,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntityGhost;
 
@@ -46,12 +47,14 @@ public final class GraveyardSoil extends Block implements IWorldGenerator {
         GameRegistry.registerBlock(soil, "graveyard_soil");
         GameRegistry.registerWorldGenerator(soil, 16);
         MinecraftForge.EVENT_BUS.register(soil);
-        GameRegistry.addRecipe(new ItemStack(soil), " E ", "EDE", " E ", 'D', Blocks.dirt, 'E', CommonProxy.ectoplasm);
+        if (Content.allowBlock(Content.ghosts, soil) && Content.recipes) GameRegistry
+            .addRecipe(new ItemStack(soil), " E ", "EDE", " E ", 'D', Blocks.dirt, 'E', CommonProxy.ectoplasm);
     }
 
     @Override
     public void updateTick(World w, int x, int y, int z, Random random) {
-        if (w.isRemote || w.isDaytime()
+        if (!Content.ghosts || w.isRemote
+            || w.isDaytime()
             || w.difficultySetting == EnumDifficulty.PEACEFUL
             || random.nextInt(9) != 0
             || !w.isAirBlock(x, y + 1, z)
@@ -70,7 +73,8 @@ public final class GraveyardSoil extends Block implements IWorldGenerator {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void haunt(LivingDeathEvent event) {
-        if (!Config.deathGhosts || !(event.entityLiving instanceof EntityPlayer player)
+        if (!Content.ghosts || !Config.deathGhosts
+            || !(event.entityLiving instanceof EntityPlayer player)
             || player.worldObj.isRemote
             || player.worldObj.difficultySetting == EnumDifficulty.PEACEFUL
             || !(player.getAITarget() instanceof EntityPlayer attacker)
@@ -89,6 +93,7 @@ public final class GraveyardSoil extends Block implements IWorldGenerator {
 
     @Override
     public void generate(Random rng, int cx, int cz, World w, IChunkProvider gen, IChunkProvider provider) {
+        if (!(Content.structures && Content.ghosts)) return;
         if (Config.graveyardChance == 0 || w.provider.dimensionId != 0
             || !w.getWorldInfo()
                 .isMapFeaturesEnabled()

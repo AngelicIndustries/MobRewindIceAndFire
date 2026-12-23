@@ -63,7 +63,7 @@ public final class ClientProxy extends CommonProxy {
     @Override
     public void init() {
         super.init();
-        if (cpw.mods.fml.common.Loader.isModLoaded("anextratouch"))
+        if ((Content.cameraShakes || Content.mountCamera) && cpw.mods.fml.common.Loader.isModLoaded("anextratouch"))
             new industries.angelic.mobrewindiceandfire.client.ExtraTouch(breath);
         ClientRegistry.bindTileEntitySpecialRenderer(
             industries.angelic.mobrewindiceandfire.block.FrozenEgg.Incubator.class,
@@ -81,9 +81,12 @@ public final class ClientProxy extends CommonProxy {
         RenderingRegistry.registerEntityRenderingHandler(
             EntityHydraBreath.class,
             new industries.angelic.mobrewindiceandfire.client.BreathRenderer("hydra_poison"));
-        ClientRegistry.registerKeyBinding(down);
-        ClientRegistry.registerKeyBinding(breath);
-        ClientRegistry.registerKeyBinding(strike);
+        if (Content.hippocampi || Content.hippogryphs || Content.amphitheres || Content.dragons)
+            ClientRegistry.registerKeyBinding(down);
+        if (Content.dragons) {
+            ClientRegistry.registerKeyBinding(breath);
+            ClientRegistry.registerKeyBinding(strike);
+        }
         industries.angelic.mobrewindiceandfire.client.DragonRenderer.register();
         industries.angelic.mobrewindiceandfire.client.DreadRenderer.register();
         MinecraftForge.EVENT_BUS.register(this);
@@ -121,7 +124,8 @@ public final class ClientProxy extends CommonProxy {
 
     @SubscribeEvent
     public void useMount(EntityInteractEvent event) {
-        net.minecraft.entity.Entity target = event.target instanceof EntityIafDragon.Part part ? part.parent()
+        net.minecraft.entity.Entity target = event.target instanceof industries.angelic.mobrewindiceandfire.entity.HitPart part
+            ? part.parent()
             : event.target;
         if (!event.entityPlayer.worldObj.isRemote || !(target instanceof Mount mount)) return;
         ItemStack stack = event.entityPlayer.getHeldItem();

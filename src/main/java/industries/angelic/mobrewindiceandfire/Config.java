@@ -7,6 +7,7 @@ import net.minecraftforge.common.config.Configuration;
 public final class Config {
 
     public static int mountainWeight, oceanWeight, villageChance;
+    public static boolean flightBobbing;
     public static boolean steal, deathGhosts, trollWeapons;
     public static boolean royalNests, crystalLoadChunk;
     public static int hiveChance, eggTicks, pregnantTicks, larvaTicks, colonySize;
@@ -24,6 +25,12 @@ public final class Config {
     static void load(File file) {
         Configuration c = new Configuration(file);
         c.load();
+        Content.load(c);
+        flightBobbing = c.getBoolean(
+            "flightBobbing",
+            "client",
+            true,
+            "Move flying creatures, their riders and the riding camera up and down with each wingbeat.");
         crystalLoadChunk = c.getBoolean(
             "chunkLoadSummonCrystal",
             "dragons",

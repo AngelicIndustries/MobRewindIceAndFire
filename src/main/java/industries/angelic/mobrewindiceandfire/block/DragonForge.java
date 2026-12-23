@@ -24,6 +24,7 @@ import com.mitchej123.supernova.api.PackedColorLight;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.Dragonsteel;
 import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
@@ -36,7 +37,7 @@ public final class DragonForge extends Block implements ColoredLightSource {
     @Override
     @cpw.mods.fml.common.Optional.Method(modid = "supernova")
     public int getColoredLightEmission(int meta) {
-        if (meta != 1) return 0;
+        if (!Content.coloredLights || !Content.forge(element) || meta != 1) return 0;
         return switch (element) {
             case FIRE -> PackedColorLight.pack(13, 5, 1);
             case ICE -> PackedColorLight.pack(3, 10, 13);
@@ -109,7 +110,8 @@ public final class DragonForge extends Block implements ColoredLightSource {
     }
 
     public static boolean heat(World w, MovingObjectPosition hit, Element e) {
-        if (w.isRemote || hit == null
+        if (!Content.forge(e) || w.isRemote
+            || hit == null
             || w.getBlock(hit.blockX, hit.blockY, hit.blockZ) != Dragonsteel.input[e.ordinal()]) return false;
         for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
             if (d.offsetY != 0) continue;
@@ -180,6 +182,11 @@ public final class DragonForge extends Block implements ColoredLightSource {
         @Override
         public void updateEntity() {
             if (worldObj.isRemote) return;
+            if (!Content.forge(element())) {
+                hot = 0;
+                if (getBlockMetadata() != 0) lights(false);
+                return;
+            }
             if (hot == 0 && getBlockMetadata() != 0) lights(false);
             if (!ready()) {
                 hot = 0;
@@ -297,7 +304,7 @@ public final class DragonForge extends Block implements ColoredLightSource {
 
         @Override
         public boolean isItemValidForSlot(int i, ItemStack s) {
-            if (s == null || s.stackSize <= 0) return false;
+            if (!Content.forge(element()) || s == null || s.stackSize <= 0) return false;
             if (i == 1) return s.getItem() == DragonItems.blood[element().ordinal()];
             if (i != 0) return false;
             if (s.getItem() == Items.iron_ingot) return true;

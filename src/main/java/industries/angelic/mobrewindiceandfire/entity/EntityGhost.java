@@ -24,6 +24,8 @@ import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityGhost extends EntityMob {
 
+    private final AirTravel air = new AirTravel(this);
+
     private int phase, windup;
     private EntityLivingBase quarry;
     private double x, y, z;
@@ -129,12 +131,8 @@ public final class EntityGhost extends EntityMob {
     private void glide(double tx, double ty, double tz, double speed) {
         double dx = tx - posX, dy = ty - posY, dz = tz - posZ;
         double factor = speed / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        motionX += (dx * factor - motionX) * .25;
-        motionY += (dy * factor - motionY) * .25;
-        motionZ += (dz * factor - motionZ) * .25;
-        moveEntity(motionX, motionY, motionZ);
-        fallDistance = 0;
-        MobLocomotion.updateHorizontalGait(this);
+        air.approach(dx * factor, dy * factor, dz * factor, .25);
+        air.move();
     }
 
     @Override
@@ -274,5 +272,11 @@ public final class EntityGhost extends EntityMob {
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
     public int angelica$getLuminanceRGB() {
         return CreatureLights.color(this);
+    }
+
+    @Override
+    public float getCollisionBorderSize() {
+        // Include the floating head at the top of the hover cycle.
+        return .36F;
     }
 }

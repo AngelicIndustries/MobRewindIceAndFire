@@ -15,6 +15,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 
 public abstract class Mount extends Companion {
 
@@ -72,10 +73,12 @@ public abstract class Mount extends Companion {
     }
 
     protected void fly(boolean enabled) {
+        if (enabled && wings != null && !WingSpace.canFly(this)) enabled = false;
         dataWatcher.updateObject(21, (byte) (enabled ? flags() | 16 : flags() & ~16));
     }
 
     private int armorType(Item item) {
+        if (!Content.equipment) return 0;
         if (item == null) return 0;
         if (this instanceof EntityHippogryph) {
             for (int i = 0; i < CommonProxy.GRYPH_ARMOR.length; i++)
@@ -202,7 +205,9 @@ public abstract class Mount extends Companion {
     public final double getMountedYOffset() {
         // 1.7 adds EntityPlayer.getYOffset() (yOffset - 0.5) when positioning the rider.
         // The original mounts already specify the player's feet relative to the mount.
-        return seatHeight() + .5;
+        // The client interpolates the rider from the previous tick to this one.
+        // Sample the end of the same interval the mount renderer uses.
+        return seatHeight() + .5 + (worldObj.isRemote ? Wingbeat.lift(this, 1) : 0);
     }
 
     protected EntityPlayer rider() {
@@ -238,7 +243,12 @@ public abstract class Mount extends Companion {
         double f = MathHelper.clamp_float(p.moveForward, -1, 1), s = MathHelper.clamp_float(p.moveStrafing, -1, 1) * .6;
         double rise = climb() != 0 ? climb() : -Math.sin(Math.toRadians(p.rotationPitch)) * f;
         double factor = speed / Math.max(1, Math.sqrt(f * f + s * s + rise * rise));
-        rotationYaw = rotationYawHead = renderYawOffset = p.rotationYaw;
+        // Check the stroke at the heading the dragon can actually reach this tick.
+        float heading = this instanceof EntityIafDragon && airborne()
+            ? renderYawOffset
+                + MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(p.rotationYaw - renderYawOffset), -18, 18)
+            : p.rotationYaw;
+        rotationYaw = rotationYawHead = renderYawOffset = heading;
         glide(
             (s * Math.cos(yaw) - f * Math.sin(yaw)) * factor,
             rise * factor * .8,

@@ -19,7 +19,9 @@ import net.minecraftforge.oredict.OreDictionary;
 import industries.angelic.behavioral.entity.MobLocomotion;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
-public final class EntityStymphalianBird extends EntityMob {
+public final class EntityStymphalianBird extends EntityMob implements HitPart.BoundedOwner {
+
+    private final AirTravel air = new AirTravel(this);
 
     private String victor = "";
     private int attackTime, peck, cruise;
@@ -28,6 +30,8 @@ public final class EntityStymphalianBird extends EntityMob {
 
     public EntityStymphalianBird(World w) {
         super(w);
+        targets = CreatureParts.create(this);
+        wings = WingSpace.create(this);
         setSize(1.3F, 1.2F);
         experienceValue = 10;
         tasks.addTask(3, new EntityAIWander(this, .8));
@@ -87,6 +91,7 @@ public final class EntityStymphalianBird extends EntityMob {
     }
 
     private void fly(boolean value) {
+        if (value && !WingSpace.canFly(this)) value = false;
         dataWatcher.updateObject(20, (byte) (value ? 1 : 0));
     }
 
@@ -126,19 +131,24 @@ public final class EntityStymphalianBird extends EntityMob {
     }
 
     private void flight(double x, double y, double z, double speed, boolean turn) {
+        if (!WingSpace.canFly(this)) {
+            fly(false);
+            cruise = 0;
+            attackTime = 0;
+            motionY = Math.min(0, motionY);
+            if (onGround && ticksExisted % 10 == 0) getNavigator().tryMoveToXYZ(x, posY, z, 1);
+            super.moveEntityWithHeading(moveStrafing, moveForward);
+            return;
+        }
         double dx = x - posX, dy = y - posY, dz = z - posZ;
         double factor = speed / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        motionX += (dx * factor - motionX) * .25;
-        motionY += (dy * factor - motionY) * .25;
-        motionZ += (dz * factor - motionZ) * .25;
+        air.approach(dx * factor, dy * factor, dz * factor, .25);
         if (turn && dx * dx + dz * dz > .04) {
             float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             rotationYaw += MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(yaw - rotationYaw), -15, 15);
         }
         rotationYawHead = renderYawOffset = rotationYaw;
-        moveEntity(motionX, motionY, motionZ);
-        fallDistance = 0;
-        MobLocomotion.updateHorizontalGait(this);
+        air.move();
     }
 
     @Override
@@ -211,7 +221,8 @@ public final class EntityStymphalianBird extends EntityMob {
                 goalZ = posZ + rand.nextInt(25) - 12;
                 cruise = 50;
                 fly(true);
-                motionY = .25;
+                if (flying()) motionY = .25;
+                else cruise = 0;
             }
         }
         if (isInWater()) {
@@ -273,5 +284,25 @@ public final class EntityStymphalianBird extends EntityMob {
         super.readEntityFromNBT(n);
         fly(n.getBoolean("Flying"));
         victor = n.getString("VictorUUID");
+    }
+
+    final WingSpace wings;
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (wings != null) wings.update(this);
+        if (targets != null) targets.place(this);
     }
 }

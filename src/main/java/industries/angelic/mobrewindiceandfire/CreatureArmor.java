@@ -3,7 +3,6 @@ package industries.angelic.mobrewindiceandfire;
 import java.util.List;
 
 import net.minecraft.client.resources.I18n;
-import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -58,12 +57,26 @@ public final class CreatureArmor extends ItemArmor {
     }
 
     private static void set(ArmorMaterial material, String name, Item ingredient, Kind kind, Element element) {
+        boolean active = Content.equipment && switch (kind) {
+            case DRAGON -> Content.dragon(element);
+            case TIDE -> Content.serpents;
+            case TROLL -> Content.trolls;
+        };
         for (int i = 0; i < 4; i++) {
-            Item piece = CommonProxy
-                .item(name + "_" + PIECES[i], new CreatureArmor(material, i, name, ingredient, kind, element));
-            piece.setCreativeTab(CreativeTabs.tabCombat);
-            GameRegistry.addRecipe(new ItemStack(piece), PATTERNS[i], '#', ingredient);
+            Item piece = CommonProxy.item(
+                name + "_" + PIECES[i],
+                new CreatureArmor(active ? material : Inactive.MATERIAL, i, name, ingredient, kind, element));
+            piece.setMaxDamage(material.getDurability(i));
+            piece.setCreativeTab(net.minecraft.creativetab.CreativeTabs.tabCombat);
+            if (Content.allow(active, piece) && Content.recipes)
+                GameRegistry.addRecipe(new ItemStack(piece), PATTERNS[i], '#', ingredient);
         }
+    }
+
+    // ItemArmor copies protection from its material at construction, including for already worn armor.
+    private static final class Inactive {
+
+        static final ArmorMaterial MATERIAL = EnumHelper.addArmorMaterial("MRIAF_INACTIVE", 1, new int[4], 0);
     }
 
     private CreatureArmor(ArmorMaterial material, int slot, String name, Item ingredient, Kind kind, Element element) {
@@ -125,7 +138,7 @@ public final class CreatureArmor extends ItemArmor {
         int percent = 100;
         for (int slot = 0; slot < 4; slot++) {
             ItemStack piece = victim.getEquipmentInSlot(4 - slot);
-            if (piece == null) continue;
+            if (piece == null || !Content.available(piece)) continue;
             Item item = piece.getItem();
             if ((kind == Kind.DRAGON && item instanceof Dragonsteel.Plate)
                 || item instanceof CreatureArmor armor && armor.kind == kind) percent -= RESISTANCE[slot];
@@ -135,7 +148,7 @@ public final class CreatureArmor extends ItemArmor {
 
     @Override
     public void onArmorTick(World world, EntityPlayer player, ItemStack stack) {
-        if (kind != Kind.TIDE || world.isRemote || player.ticksExisted % 10 != 0) return;
+        if (!Content.available(stack) || kind != Kind.TIDE || world.isRemote || player.ticksExisted % 10 != 0) return;
         int count = 0;
         for (ItemStack piece : player.inventory.armorInventory) {
             if (piece == null || !(piece.getItem() instanceof CreatureArmor other) || other.kind != Kind.TIDE) continue;

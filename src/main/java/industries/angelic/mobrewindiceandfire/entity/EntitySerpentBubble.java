@@ -42,7 +42,7 @@ public final class EntitySerpentBubble extends EntityThrowable {
 
     @Override
     protected void onImpact(MovingObjectPosition hit) {
-        if (worldObj.isRemote || hit.entityHit instanceof EntitySeaSerpent
+        if (worldObj.isRemote || HitPart.target(hit.entityHit) instanceof EntitySeaSerpent
             || hit.entityHit != null && hit.entityHit.isEntityEqual(getThrower())) return;
         if (hit.entityHit != null)
             hit.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), 6);

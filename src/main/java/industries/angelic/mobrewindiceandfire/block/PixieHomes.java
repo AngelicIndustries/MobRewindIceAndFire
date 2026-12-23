@@ -29,6 +29,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
 
@@ -38,6 +39,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
     @Override
     @cpw.mods.fml.common.Optional.Method(modid = "supernova")
     public int getColoredLightEmission(int meta) {
+        if (!Content.coloredLights || !Content.pixies) return 0;
         int rgb = shelter ? 0 : pixieLight((meta & 7) - 1);
         return PackedColorLight.pack(rgb >> 8, rgb >> 4 & 15, rgb & 15);
     }
@@ -62,6 +64,15 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
     private int renderId;
     private boolean critter;
     private ItemStack sharedJar;
+
+    /** Optional API for pack mods. The block stays registered even with pixies off. */
+    public boolean pixiesEnabled() {
+        return Content.pixies;
+    }
+
+    public boolean critterJarsEnabled() {
+        return Content.critterJars;
+    }
 
     // AAC owns its renderer and uncork action. An older or disabled integration sends no IMC.
     public void useCritterStyle(int id) {
@@ -128,9 +139,9 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
         GameRegistry.registerBlock(jar, JarItem.class, "pixie_jar");
         GameRegistry.registerBlock(house, "pixie_house");
         GameRegistry.registerTileEntity(Home.class, CommonProxy.ID + ":home");
-        GameRegistry.addRecipe(
+        if (Content.allowBlock(Content.pixies, jar) && Content.recipes) GameRegistry.addRecipe(
             new ShapedOreRecipe(new ItemStack(jar), "GPG", "G G", "GGG", 'G', Blocks.glass, 'P', "plankWood"));
-        GameRegistry.addRecipe(
+        if (Content.allowBlock(Content.pixies, house) && Content.recipes) GameRegistry.addRecipe(
             new ShapedOreRecipe(new ItemStack(house), " M ", "P P", "PPP", 'M', Blocks.red_mushroom, 'P', "plankWood"));
         GameRegistry.registerWorldGenerator(house, 15);
     }
@@ -167,7 +178,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
 
     @Override
     public int damageDropped(int meta) {
-        return critter ? meta & 7 : 0;
+        return critter || !Content.pixies ? meta & 7 : 0;
     }
 
     @Override
@@ -178,7 +189,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
     @Override
     public boolean onBlockActivated(World w, int x, int y, int z, EntityPlayer p, int side, float a, float b, float c) {
         int meta = w.getBlockMetadata(x, y, z);
-        if (shelter || meta < 9) return false;
+        if (!Content.pixies || shelter || meta < 9) return false;
         if (!w.isRemote) {
             w.setBlockMetadataWithNotify(x, y, z, meta & 7, 3);
             dropBlockAsItem(w, x, y, z, new ItemStack(CommonProxy.dust));
@@ -188,7 +199,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
 
     @Override
     public void breakBlock(World w, int x, int y, int z, Block old, int meta) {
-        if (!critter && !w.isRemote && (meta & 7) > 0) release(w, x, y, z, meta);
+        if (Content.pixies && !critter && !w.isRemote && (meta & 7) > 0) release(w, x, y, z, meta);
         super.breakBlock(w, x, y, z, old, meta);
     }
 
@@ -247,6 +258,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
 
         @Override
         public void updateEntity() {
+            if (!Content.pixies) return;
             int meta = getBlockMetadata();
             if (worldObj.isRemote) {
                 if ((meta & 7) != 0 && getBlockType() == jar && jar.critter) {
@@ -302,6 +314,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
 
     @Override
     public void generate(Random random, int cx, int cz, World w, IChunkProvider gen, IChunkProvider provider) {
+        if (!(Content.structures && Content.pixies)) return;
         if (Config.villageChance == 0 || w.provider.dimensionId != 0
             || !w.getWorldInfo()
                 .isMapFeaturesEnabled()
@@ -312,6 +325,7 @@ public final class PixieHomes extends BlockContainer implements IWorldGenerator,
     }
 
     public static void village(World w, int x, int z, Random rand) {
+        if (!Content.structures || !Content.pixies) return;
         for (int road = 0; road < 2; road++) for (int step = -6; step <= 6; step++) {
             int a = x + (road == 0 ? step : 0), c = z + (road == 1 ? step : 0);
             int y = w.getTopSolidOrLiquidBlock(a, c);

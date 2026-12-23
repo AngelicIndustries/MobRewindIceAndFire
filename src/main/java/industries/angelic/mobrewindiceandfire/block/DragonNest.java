@@ -17,6 +17,7 @@ import cpw.mods.fml.common.IWorldGenerator;
 import cpw.mods.fml.common.registry.GameRegistry;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
@@ -42,6 +43,7 @@ public final class DragonNest implements IWorldGenerator {
         for (String name : new String[] { "charred_stone", "frozen_stone", "crackled_stone" }) {
             Block block = new Rock(name);
             GameRegistry.registerBlock(block, name);
+            Content.allowBlock(Content.dragon(Element.values()[i]), block);
             stone[i++] = block;
         }
         GameRegistry.registerWorldGenerator(new DragonNest(), 21);
@@ -49,6 +51,7 @@ public final class DragonNest implements IWorldGenerator {
 
     @Override
     public void generate(Random r, int cx, int cz, World w, IChunkProvider generator, IChunkProvider provider) {
+        if (!(Content.structures && Content.dragons)) return;
         if (w.provider.dimensionId != 0 || !w.getWorldInfo()
             .isMapFeaturesEnabled()) return;
         boolean den = Config.denChance > 0 && r.nextInt(Config.denChance) == 0;
@@ -88,6 +91,7 @@ public final class DragonNest implements IWorldGenerator {
     }
 
     public static boolean den(World w, Random r, int x, int y, int z, Element type) {
+        if (!(Content.structures && Content.dragon(type))) return false;
         if (w.isRemote || y < 5
             || y + 15 >= Habitat.ceiling(w)
             || !w.checkChunksExist(x - 15, y - 1, z - 15, x + 15, y + 15, z + 15)) return false;
@@ -119,6 +123,7 @@ public final class DragonNest implements IWorldGenerator {
     }
 
     public static boolean roost(World w, Random r, int x, int y, int z, Element type) {
+        if (!(Content.structures && Content.dragon(type))) return false;
         if (w.isRemote || y < 3
             || y + 8 >= Habitat.ceiling(w)
             || !w.checkChunksExist(x - 8, y - 3, z - 8, x + 8, y + 8, z + 8)) return false;

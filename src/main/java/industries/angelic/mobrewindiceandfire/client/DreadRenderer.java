@@ -44,7 +44,7 @@ public final class DreadRenderer extends RenderLiving {
     }
 
     private DreadRenderer(EntityDread.Kind kind, int parts) {
-        super(new UndeadModel(kind.model, parts), .5F);
+        super(new CompanionModel("Dread" + kind.model, parts), .5F);
         texture = "dread/dread_" + kind.model.toLowerCase(Locale.ROOT);
         setRenderPassModel(mainModel);
     }
@@ -94,7 +94,7 @@ public final class DreadRenderer extends RenderLiving {
         int light = e.getBrightnessForRender(partial);
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, light & 65535, light >> 16);
         ItemStack held = e.getHeldItem();
-        if (held == null || !(mainModel instanceof UndeadModel model)
+        if (held == null || !(mainModel instanceof CompanionModel model)
             || !(e instanceof EntityDread mob)
             || mob.kind == EntityDread.Kind.BEAST
             || mob.kind == EntityDread.Kind.SCUTTLER) return;
@@ -112,65 +112,6 @@ public final class DreadRenderer extends RenderLiving {
             renderManager.itemRenderer.renderItem(e, held, 0);
         } finally {
             GL11.glPopMatrix();
-        }
-    }
-
-    private static final class UndeadModel extends CitadelRig {
-
-        UndeadModel(String name, int parts) {
-            super("Dread" + name, parts);
-        }
-
-        @Override
-        public void setupAnim(EntityLivingBase e, float stride, float amount, float age, float yaw, float pitch) {
-            resetToDefaultPose();
-            EntityDread mob = (EntityDread) e;
-            float step = MathHelper.cos(stride * .68F) * amount;
-            float frame = mob.animation == 0 ? 0 : 20 - mob.animation + age - mob.ticksExisted;
-            float bite = MathHelper.sin(Math.min(1, frame / 12) * (float) Math.PI);
-            if (mob.kind == EntityDread.Kind.BEAST) {
-                faceTarget(yaw, pitch, 2, part("Neck1"), part("HeadBase"));
-                part("Jaw").rotateAngleX += .7F * bite;
-                part("Neck1").rotateAngleX += .3F * bite;
-                part("LegL1").rotateAngleX += step;
-                part("LegR1").rotateAngleX -= step;
-                part("BackLegL1").rotateAngleX -= step;
-                part("BackLegR1").rotateAngleX += step;
-                part("Tail").rotateAngleY += .17F * MathHelper.sin(age * .12F);
-                return;
-            }
-            if (mob.kind == EntityDread.Kind.SCUTTLER) {
-                faceTarget(yaw, pitch, 2, part("HeadBase"));
-                part("Neck1").rotateAngleX += .38F * bite;
-                part("palpTopL1").rotateAngleY += bite * .48F;
-                part("palpTopR1").rotateAngleY -= bite * .48F;
-                part("Tail1").rotateAngleX += .08F * MathHelper.sin(age * .14F);
-                for (int i = 1; i <= 3; i++) {
-                    float angle = stride * .81F + i * 2.1F;
-                    float reach = .54F * amount * MathHelper.cos(angle);
-                    float lift = .42F * amount * MathHelper.sin(angle);
-                    part("legTopR" + i).rotateAngleY += reach;
-                    part("legTopR" + i + "_1").rotateAngleY += reach;
-                    part("legTopR" + i).rotateAngleZ += Math.max(0, lift);
-                    part("legTopR" + i + "_1").rotateAngleZ += Math.min(0, lift);
-                }
-                return;
-            }
-            faceTarget(yaw, pitch, 1.25F, part("head"));
-            part("legLeft").rotateAngleX += isRiding ? -1.35F : step * 1.35F;
-            part("legRight").rotateAngleX += isRiding ? -1.35F : -step * 1.35F;
-            if (isRiding) {
-                part("legLeft").rotateAngleY -= .35F;
-                part("legRight").rotateAngleY += .35F;
-            }
-            float swing = MathHelper.sin(e.getSwingProgress(age - e.ticksExisted) * (float) Math.PI);
-            part("armLeft").rotateAngleX -= step;
-            part("armRight").rotateAngleX += step * .6F - .32F - 1.65F * swing;
-            if (mob.kind == EntityDread.Kind.GHOUL) {
-                part("armLeft").rotateAngleX -= .9F + MathHelper.sin(Math.min(1, frame / 10) * (float) Math.PI) * 1.1F;
-                part("armRight").rotateAngleX -= .65F + MathHelper.sin(Math.max(0, frame - 10) * .314F) * 1.1F;
-            }
-            if (mob.kind == EntityDread.Kind.LICH) part("armLeft").rotateAngleX -= 1.8F * swing;
         }
     }
 

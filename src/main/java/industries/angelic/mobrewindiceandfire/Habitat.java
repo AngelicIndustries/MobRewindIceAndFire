@@ -26,11 +26,11 @@ public final class Habitat {
 
     // Only tall Origen shifts sea level. Hohenangst also extends ordinary worlds.
     public static int terrainShift(World world) {
-        return TALL ? Biomic.shift(world) : 0;
+        return Content.biomic && TALL ? Biomic.shift(world) : 0;
     }
 
     public static BiomeGenBase surface(World world, int x, int y, int z) {
-        return BIOMIC && y > 0 && y <= ceiling(world) ? Biomic.at(world, x, y - 1, z)
+        return Content.biomic && BIOMIC && y > 0 && y <= ceiling(world) ? Biomic.at(world, x, y - 1, z)
             : world.getBiomeGenForCoords(x, z);
     }
 
@@ -47,14 +47,15 @@ public final class Habitat {
 
     // Biomic registers its surface types with Forge. Salt Marsh has no reliable dictionary entry.
     public static boolean swamp(BiomeGenBase b) {
-        return b.getClass()
+        return Content.saltyMod && b.getClass()
             .getName()
             .equals("darkbum.saltymod.world.biome.BiomeGenSaltMarsh") || BiomeDictionary.isBiomeOfType(b, Type.SWAMP);
     }
 
     public static boolean darkForest(BiomeGenBase biome) {
         return biome == BiomeGenBase.roofedForest || biome.biomeID == BiomeGenBase.roofedForest.biomeID + 128
-            || BIOMIC && BiomeDictionary.isBiomeOfType(biome, Type.FOREST)
+            || Content.biomic && BIOMIC
+                && BiomeDictionary.isBiomeOfType(biome, Type.FOREST)
                 && BiomeDictionary.isBiomeOfType(biome, Type.DENSE)
                 && BiomeDictionary.isBiomeOfType(biome, Type.SPOOKY);
     }
@@ -63,23 +64,24 @@ public final class Habitat {
     public static boolean turf(Block b) {
         if (b == Blocks.grass) return true;
         String name = Block.blockRegistry.getNameForObject(b);
-        return "biomic:chalk_grass".equals(name) || "etfuturum:moss_block".equals(name)
-            || "saltymod:salt_grass".equals(name);
+        return Content.biomic && "biomic:chalk_grass".equals(name) || "etfuturum:moss_block".equals(name)
+            || Content.saltyMod && "saltymod:salt_grass".equals(name);
     }
 
     public static boolean soil(Block b) {
         if (b == Blocks.dirt || turf(b)) return true;
         String name = Block.blockRegistry.getNameForObject(b);
         return "etfuturum:mud".equals(name) || "etfuturum:coarse_dirt".equals(name)
-            || "biomic:rooted_dirt".equals(name)
-            || "saltymod:salt_dirt_lite".equals(name)
-            || "saltymod:salt_dirt".equals(name);
+            || Content.biomic && "biomic:rooted_dirt".equals(name)
+            || Content.saltyMod && "saltymod:salt_dirt_lite".equals(name)
+            || Content.saltyMod && "saltymod:salt_dirt".equals(name);
     }
 
     public static boolean rock(Block b) {
         if (b == Blocks.stone) return true;
         String name = Block.blockRegistry.getNameForObject(b);
-        return "etfuturum:deepslate".equals(name) || "etfuturum:tuff".equals(name) || "biomic:chalk".equals(name);
+        return "etfuturum:deepslate".equals(name) || "etfuturum:tuff".equals(name)
+            || Content.biomic && "biomic:chalk".equals(name);
     }
 
     public static boolean marshPlant(Block b) {
@@ -89,10 +91,11 @@ public final class Habitat {
             || b == Blocks.brown_mushroom
             || b == Blocks.reeds) return true;
         String name = Block.blockRegistry.getNameForObject(b);
-        return "saltymod:marsh_grass".equals(name) || "saltymod:marsh_reeds".equals(name)
-            || "saltymod:marsh_reeds_b".equals(name)
-            || "saltymod:marsh_reeds_t".equals(name)
-            || "saltymod:saltworts".equals(name)
-            || "biomic:seagrass".equals(name);
+        return Content.saltyMod && "saltymod:marsh_grass".equals(name)
+            || Content.saltyMod && "saltymod:marsh_reeds".equals(name)
+            || Content.saltyMod && "saltymod:marsh_reeds_b".equals(name)
+            || Content.saltyMod && "saltymod:marsh_reeds_t".equals(name)
+            || Content.saltyMod && "saltymod:saltworts".equals(name)
+            || Content.biomic && "biomic:seagrass".equals(name);
     }
 }

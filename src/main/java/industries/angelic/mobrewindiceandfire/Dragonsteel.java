@@ -37,35 +37,42 @@ public final class Dragonsteel {
         GameRegistry.registerTileEntity(
             industries.angelic.mobrewindiceandfire.block.ForgePort.class,
             CommonProxy.ID + ":dragonforge_port");
-        bone = storage("dragon_bone_block", DragonItems.bone);
+        bone = storage("dragon_bone_block", DragonItems.bone, Content.dragons);
         for (Element e : Element.values()) {
             int i = e.ordinal();
             String forge = "dragonforge_" + e.name;
             String metal = "dragonsteel_" + e.name;
             String scales = "blockDragonScale" + e.name;
             for (int k = 0; k < 4; k++) {
-                Block block = storage("dragonscale_" + e.colors[k], DragonItems.scales[4 * i + k]);
-                OreDictionary.registerOre(scales, block);
+                Block block = storage("dragonscale_" + e.colors[k], DragonItems.scales[4 * i + k], Content.dragon(e));
+                if (Content.dragon(e)) OreDictionary.registerOre(scales, block);
             }
             brick[i] = block(forge + "_brick", new DragonForge(e, false));
             core[i] = block(forge + "_core_disabled", new DragonForge(e, true));
             input[i] = block(forge + "_input", new DragonForge(e, false));
-            GameRegistry.addRecipe(
-                new ShapedOreRecipe(
-                    new ItemStack(brick[i], 4),
-                    "SBS",
-                    "BSB",
-                    "SBS",
-                    'S',
-                    scales,
-                    'B',
-                    Blocks.stonebrick));
-            GameRegistry
-                .addRecipe(new ItemStack(core[i]), "BBB", "BHB", "BBB", 'B', brick[i], 'H', DragonItems.heart[i]);
-            GameRegistry.addRecipe(
-                new ShapedOreRecipe(new ItemStack(input[i]), "BIB", "I I", "BIB", 'B', brick[i], 'I', "ingotIron"));
+            boolean active = Content.forge(e);
+            Content.allowBlock(active, brick[i]);
+            Content.allowBlock(active, core[i]);
+            Content.allowBlock(active, input[i]);
+            if (active && Content.recipes) {
+                GameRegistry.addRecipe(
+                    new ShapedOreRecipe(
+                        new ItemStack(brick[i], 4),
+                        "SBS",
+                        "BSB",
+                        "SBS",
+                        'S',
+                        scales,
+                        'B',
+                        Blocks.stonebrick));
+                GameRegistry
+                    .addRecipe(new ItemStack(core[i]), "BBB", "BHB", "BBB", 'B', brick[i], 'H', DragonItems.heart[i]);
+                GameRegistry.addRecipe(
+                    new ShapedOreRecipe(new ItemStack(input[i]), "BIB", "I I", "BIB", 'B', brick[i], 'I', "ingotIron"));
+            }
             ingot[i] = CommonProxy.item(metal + "_ingot", new Item());
-            storage(metal + "_block", ingot[i]);
+            Content.allow(active, ingot[i]);
+            storage(metal + "_block", ingot[i], active);
             equipment(e, metal, ingot[i]);
         }
     }
@@ -103,7 +110,10 @@ public final class Dragonsteel {
             Item item = CommonProxy
                 .item("dragonarmor_" + materials[i] + "_" + parts[j], new Barding(i + 1, j, parts[j]));
             item.setCreativeTab(CreativeTabs.tabCombat);
-            GameRegistry.addRecipe(new ShapedOreRecipe(new ItemStack(item), patterns[j], '#', ingredients[i]));
+            boolean active = Content.equipment && Content.dragons
+                && (!(ingredients[i] instanceof Item bar) || Content.active(bar));
+            if (Content.allow(active, item) && Content.recipes)
+                GameRegistry.addRecipe(new ShapedOreRecipe(new ItemStack(item), patterns[j], '#', ingredients[i]));
         }
     }
 
@@ -119,8 +129,9 @@ public final class Dragonsteel {
         return b;
     }
 
-    private static Block storage(String name, Item material) {
+    private static Block storage(String name, Item material, boolean active) {
         Block b = block(name, new Block(Material.rock) {});
+        if (!Content.allowBlock(active, b) || !Content.recipes) return b;
         GameRegistry.addRecipe(new ItemStack(b), "###", "###", "###", '#', material);
         GameRegistry.addShapelessRecipe(new ItemStack(material, 9), b);
         return b;
@@ -131,7 +142,11 @@ public final class Dragonsteel {
         Item.ToolMaterial tools = EnumHelper.addToolMaterial(id, 4, 8000, 10, 21, 10)
             .setRepairItem(new ItemStack(bar));
         // In 1.7.10, 25 armor points cancel all normal damage.
-        ItemArmor.ArmorMaterial armor = EnumHelper.addArmorMaterial(id, 500, new int[] { 4, 8, 6, 4 }, 10);
+        ItemArmor.ArmorMaterial armor = EnumHelper.addArmorMaterial(
+            id,
+            500,
+            Content.equipment && Content.forge(e) ? new int[] { 4, 8, 6, 4 } : new int[4],
+            10);
         gear(metal + "_helmet", new Plate(armor, 0, metal, bar), bar, "###", "# #");
         gear(metal + "_chestplate", new Plate(armor, 1, metal, bar), bar, "# #", "###", "###");
         gear(metal + "_leggings", new Plate(armor, 2, metal, bar), bar, "###", "# #", "# #");
@@ -140,7 +155,7 @@ public final class Dragonsteel {
 
             @Override
             public boolean hitEntity(ItemStack stack, EntityLivingBase victim, EntityLivingBase attacker) {
-                if (!victim.worldObj.isRemote) switch (e) {
+                if (Content.available(stack) && !victim.worldObj.isRemote) switch (e) {
                     case FIRE -> victim.setFire(15);
                     case ICE -> {
                         victim.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 300, 3));
@@ -164,7 +179,8 @@ public final class Dragonsteel {
         CommonProxy.item(name, item);
         item.setCreativeTab(
             item instanceof ItemArmor || item instanceof ItemSword ? CreativeTabs.tabCombat : CreativeTabs.tabTools);
-        GameRegistry.addRecipe(new ItemStack(item), pattern, '#', bar, 'H', CommonProxy.witherbone);
+        if (Content.allow(Content.equipment && Content.active(bar), item) && Content.recipes)
+            GameRegistry.addRecipe(new ItemStack(item), pattern, '#', bar, 'H', CommonProxy.witherbone);
     }
 
     static final class Plate extends ItemArmor {

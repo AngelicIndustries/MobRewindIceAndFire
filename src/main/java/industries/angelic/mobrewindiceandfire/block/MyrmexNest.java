@@ -13,6 +13,7 @@ import net.minecraftforge.common.BiomeDictionary;
 
 import cpw.mods.fml.common.IWorldGenerator;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.MyrmexItems;
 import industries.angelic.mobrewindiceandfire.entity.EntityMyrmex;
@@ -24,6 +25,7 @@ public final class MyrmexNest implements IWorldGenerator {
 
     @Override
     public void generate(Random random, int cx, int cz, World w, IChunkProvider generator, IChunkProvider provider) {
+        if (!(Content.structures && Content.myrmex)) return;
         if (Config.hiveChance == 0 || w.provider.dimensionId != 0
             || !w.getWorldInfo()
                 .isMapFeaturesEnabled()
@@ -62,10 +64,12 @@ public final class MyrmexNest implements IWorldGenerator {
     }
 
     public static boolean place(World w, Random rng, int x, int y, int z, boolean jungle) {
+        if (!(Content.structures && Content.myrmex)) return false;
         return build(w, rng, x, y, z, jungle, null);
     }
 
     public static boolean settle(EntityMyrmex queen) {
+        if (!(Content.structures && Content.myrmex)) return false;
         World w = queen.worldObj;
         if (w.isRemote || w.provider.dimensionId != 0
             || !Config.royalNests

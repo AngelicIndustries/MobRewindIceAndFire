@@ -12,6 +12,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 
 public final class EntityHippocampus extends Mount {
 
@@ -75,8 +76,11 @@ public final class EntityHippocampus extends Mount {
     public boolean isTamingFood(ItemStack stack) {
         // The generic kelp match covers both metadata variants of biomic:kelp.
         if (stack == null) return false;
+        String name = String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem()));
+        if (!Content.biomic && name.startsWith("biomic:")
+            || !Content.plantMegaPack && name.startsWith("plantmegapack:")) return false;
         if (matches(stack, Items.fish, "kelp", "cropKelp")) return true;
-        return switch (String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem()))) {
+        return switch (name) {
             case "biomic:port_algae" -> stack.getItemDamage() == 3; // Sea Palm
             case "plantmegapack:waterKelpGiantGRN", "plantmegapack:waterKelpGiantYEL", "plantmegapack:oceanTangle" -> true;
             default -> false;

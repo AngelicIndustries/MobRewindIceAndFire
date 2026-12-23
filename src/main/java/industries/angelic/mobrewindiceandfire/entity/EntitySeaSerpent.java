@@ -6,7 +6,6 @@ import net.minecraft.block.material.Material;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
-import net.minecraft.entity.IEntityMultiPart;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.boss.EntityDragonPart;
 import net.minecraft.entity.item.EntityBoat;
@@ -21,12 +20,15 @@ import net.minecraft.world.World;
 import industries.angelic.behavioral.entity.body.Tail;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
-public final class EntitySeaSerpent extends EntityCreature implements IEntityMultiPart {
+public final class EntitySeaSerpent extends EntityCreature implements HitPart.Owner {
 
     public static final String[] COLORS = { "blue", "bronze", "deepblue", "green", "purple", "red", "teal" };
     private static final double[] LENGTHS = { 5.8, 7.7, 7.9, 8.6, 11, 14 };
-    private static final int NECK = 6;
-    private final Segment[] segments = new Segment[NECK + 2 * LENGTHS.length];
+    // Neck1 has two sections. HeadFront is the last biting part and emits the bubbles.
+    private static final int NECK = 7;
+    private final HitPart[] segments = BodyPose.parts(this);
+    // Two Neck1 targets through BodyLower. The tail already follows the path around blocks.
+    private final TerrainClearance clearance = new TerrainClearance(segments, 9);
     private Tail tail;
     private float lastScale;
     private int jumpCooldown = 100, roarTime, swimTime, blocked, leap;
@@ -38,7 +40,6 @@ public final class EntitySeaSerpent extends EntityCreature implements IEntityMul
 
     public EntitySeaSerpent(World world) {
         super(world);
-        for (int i = 0; i < segments.length; i++) segments[i] = new Segment(this, i);
         resize();
         ignoreFrustumCheck = true;
         isImmuneToFire = true;
@@ -135,28 +136,6 @@ public final class EntitySeaSerpent extends EntityCreature implements IEntityMul
             radius[i] = lastScale * (.18 - .015 * i);
         }
         tail = new Tail(.14 * lastScale, height * .5, lengths, radius, 30);
-        for (int i = 0; i < segments.length; i++) {
-            float width = i < NECK ? .48F : Math.max(.40F, .48F - (i - NECK) * .01F);
-            segments[i].resize(lastScale * width);
-        }
-    }
-
-    private static final class Segment extends EntityDragonPart {
-
-        Segment(EntitySeaSerpent mob, int i) {
-            super(mob, (i < NECK ? "neck" : "tail") + i, .5F, .5F);
-        }
-
-        void resize(float width) {
-            setSize(width, width);
-        }
-
-        void place(double x, double y, double z) {
-            prevPosX = lastTickPosX = posX;
-            prevPosY = lastTickPosY = posY;
-            prevPosZ = lastTickPosZ = posZ;
-            setPosition(x, y - height * .5, z);
-        }
     }
 
     @Override
@@ -165,34 +144,8 @@ public final class EntitySeaSerpent extends EntityCreature implements IEntityMul
     }
 
     @Override
-    public World func_82194_d() {
-        return worldObj;
-    }
-
-    @Override
-    public boolean attackEntityFromPart(EntityDragonPart part, DamageSource src, float amount) {
-        return part.entityDragonObj == this && attackEntityFrom(src, amount);
-    }
-
-    private void positionBody() {
-        double yaw = Math.toRadians(rotationYaw), pitch = Math.toRadians(rotationPitch);
-        for (int i = 0; i < NECK; i++) {
-            double d = (i + 1) * .39 * scale();
-            segments[i].place(
-                posX - d * Math.sin(yaw) * Math.cos(pitch),
-                posY + height * .5 - d * Math.sin(pitch),
-                posZ + d * Math.cos(yaw) * Math.cos(pitch));
-        }
-        tail.update(this);
-        for (int i = 0; i < LENGTHS.length; i++) {
-            for (int j = 0; j < 2; j++) {
-                double f = .25 + .5 * j;
-                segments[NECK + 2 * i + j].place(
-                    tail.x(i) * (1 - f) + tail.x(i + 1) * f,
-                    tail.y(i) * (1 - f) + tail.y(i + 1) * f,
-                    tail.z(i) * (1 - f) + tail.z(i + 1) * f);
-            }
-        }
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, clearance, dx, dy, dz, super::moveEntity);
     }
 
     @Override
@@ -201,17 +154,21 @@ public final class EntitySeaSerpent extends EntityCreature implements IEntityMul
         double x = posX, y = posY, z = posZ;
         super.onUpdate();
         renderYawOffset = rotationYawHead = rotationYaw;
-        positionBody();
+        clearance.turn(this);
+        tail.update(this);
         if (worldObj.isRemote) {
             if (bite > 0) bite--;
             if (roar > 0) roar--;
-            double speed = Math.sqrt(getDistanceSq(x, y, z));
-            prevCycle = cycle;
-            prevSwim = swim;
-            float wanted = isInWater() && speed > .01 && speed < 2 ? (float) Math.min(1, speed * 5) : 0;
-            swim += MathHelper.clamp_float(wanted - swim, -.15F, .15F);
-            cycle += swim * .14F;
         }
+        double speed = Math.sqrt(getDistanceSq(x, y, z));
+        prevCycle = cycle;
+        prevSwim = swim;
+        float wanted = isInWater() && speed > .01 && speed < 2 ? (float) Math.min(1, speed * 5) : 0;
+        swim += MathHelper.clamp_float(wanted - swim, -.15F, .15F);
+        cycle += swim * .14F;
+        BodyPose.of("seaserpent")
+            .place(this, segments, scale());
+        clearance.remember(this);
     }
 
     @Override

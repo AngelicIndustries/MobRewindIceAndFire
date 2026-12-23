@@ -71,7 +71,7 @@ final class RoyalFlight {
         }
         Hive home = royal.hive();
         World world = royal.worldObj;
-        if (!royal.sky()) {
+        if (!royal.sky() || !WingSpace.canFly(royal)) {
             separate();
             if (home != null && royal.ticksExisted % 60 == 0
                 && royal.getNavigator()
@@ -100,7 +100,7 @@ final class RoyalFlight {
         royal.moveForward = 0;
         royal.motionX *= .65;
         royal.motionZ *= .65;
-        if (royal.onGround && partner.onGround && royal.getEntityId() < partner.getEntityId()) {
+        if (royal.onFloor() && partner.onFloor() && royal.getEntityId() < partner.getEntityId()) {
             if (++courtship % 20 == 0) world.setEntityState(royal, (byte) 77);
             if (courtship > 100) {
                 EntityMyrmex queen = new EntityMyrmex.Queen(world);
@@ -142,9 +142,7 @@ final class RoyalFlight {
     private void steer(double x, double y, double z) {
         double dx = x - royal.posX, dy = y - royal.posY, dz = z - royal.posZ;
         double force = .06 / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        royal.motionX += dx * force;
-        royal.motionY += dy * force;
-        royal.motionZ += dz * force;
+        royal.airTravel.accelerate(dx * force, dy * force, dz * force);
         royal.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
     }
 }

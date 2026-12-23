@@ -47,6 +47,10 @@ public final class MyrmexItems {
             light[i] = new Resin(name + "biolight", true);
             GameRegistry.registerBlock(shell[i], name + "resin_block");
             GameRegistry.registerBlock(light[i], name + "biolight");
+            Content.allow(Content.myrmex, stinger, resin[i], chitin[i], eggs[i], staff[i], swarm[i]);
+            Content.allowBlock(Content.myrmex, shell[i]);
+            Content.allowBlock(Content.myrmex, light[i]);
+            if (!Content.myrmex || !Content.recipes) continue;
             GameRegistry.addRecipe(new ItemStack(shell[i]), "RR", "RR", 'R', resin[i]);
             GameRegistry.addRecipe(
                 new ItemStack(staff[i]),
@@ -81,6 +85,7 @@ public final class MyrmexItems {
         @Override
         @cpw.mods.fml.common.Optional.Method(modid = "supernova")
         public int getColoredLightEmission(int meta) {
+            if (!Content.coloredLights || !Content.myrmex) return 0;
             if (this == light[0]) return PackedColorLight.pack(13, 10, 4);
             if (this == light[1]) return PackedColorLight.pack(6, 13, 9);
             return 0;
@@ -118,6 +123,7 @@ public final class MyrmexItems {
         @Override
         @SuppressWarnings("unchecked")
         public void getSubItems(Item item, CreativeTabs tabs, List list) {
+            if (!Content.myrmex) return;
             for (int i = 0; i < 5; i++) list.add(new ItemStack(item, 1, i));
         }
 
@@ -188,7 +194,7 @@ public final class MyrmexItems {
 
         @Override
         public ItemStack onItemRightClick(ItemStack stack, World w, EntityPlayer p) {
-            if (w.isRemote) return stack;
+            if (!Content.myrmex || w.isRemote) return stack;
             String timer = CommonProxy.ID + "Swarm";
             if (p.getEntityData()
                 .getLong(timer) > w.getTotalWorldTime()) return stack;

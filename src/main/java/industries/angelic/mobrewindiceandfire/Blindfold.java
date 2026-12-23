@@ -23,8 +23,11 @@ public final class Blindfold extends ItemArmor {
 
     private Blindfold() {
         super(
-            net.minecraftforge.common.util.EnumHelper
-                .addArmorMaterial("MRIAF_BLINDFOLD", 5, new int[] { 1, 1, 1, 1 }, 10),
+            net.minecraftforge.common.util.EnumHelper.addArmorMaterial(
+                "MRIAF_BLINDFOLD",
+                5,
+                Content.equipment && Content.cockatrices ? new int[] { 1, 1, 1, 1 } : new int[4],
+                10),
             0,
             0);
     }
@@ -32,17 +35,18 @@ public final class Blindfold extends ItemArmor {
     static void register() {
         Item blindfold = CommonProxy.item("blindfold", new Blindfold())
             .setCreativeTab(CreativeTabs.tabCombat);
-        GameRegistry.addRecipe(new ItemStack(blindfold), "SLS", 'S', Items.string, 'L', Items.leather);
+        if (Content.allow(Content.cockatrices && Content.equipment, blindfold) && Content.recipes)
+            GameRegistry.addRecipe(new ItemStack(blindfold), "SLS", 'S', Items.string, 'L', Items.leather);
     }
 
     public static boolean wornBy(EntityLivingBase entity) {
         ItemStack head = entity.getEquipmentInSlot(4);
-        return head != null && head.getItem() instanceof Blindfold;
+        return Content.available(head) && head != null && head.getItem() instanceof Blindfold;
     }
 
     @Override
     public void onArmorTick(World world, EntityPlayer player, ItemStack stack) {
-        if (!world.isRemote && player.ticksExisted % 10 == 0)
+        if (Content.available(stack) && !world.isRemote && player.ticksExisted % 10 == 0)
             player.addPotionEffect(new PotionEffect(Potion.blindness.id, 50, 0, true));
     }
 

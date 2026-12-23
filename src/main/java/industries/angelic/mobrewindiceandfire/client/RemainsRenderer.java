@@ -28,13 +28,7 @@ public final class RemainsRenderer extends Render {
         EntityDragonRemains body = (EntityDragonRemains) entity;
         Element e = body.element();
         int i = e.ordinal();
-        if (models[i] == null) models[i] = new TabulaPoses(e.name + "dragon/" + e.name + "dragon_", "dead") {
-
-            @Override
-            public void setupAnim(Entity entity, float stride, float amount, float age, float yaw, float pitch) {
-                resetToDefaultPose();
-            }
-        };
+        if (models[i] == null) models[i] = new TabulaPoses(e.name + "dragon");
         float scale = body.scale();
         GL11.glPushMatrix();
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);

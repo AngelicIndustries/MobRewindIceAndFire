@@ -75,7 +75,8 @@ public final class EntityDreadSkull extends EntityThrowable {
         if (worldObj.isRemote) return;
         EntityLivingBase source = getThrower();
         if (hit.entityHit != null) {
-            if (source == hit.entityHit || EntityDread.allied(source) && EntityDread.allied(hit.entityHit)) return;
+            if (source == HitPart.target(hit.entityHit)
+                || EntityDread.allied(source) && EntityDread.allied(HitPart.target(hit.entityHit))) return;
             if (!(source instanceof EntityPlayer p && hit.entityHit instanceof EntityPlayer other
                 && !p.canAttackPlayer(other)))
                 hit.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, source), 6);

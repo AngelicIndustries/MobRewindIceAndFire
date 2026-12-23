@@ -14,6 +14,7 @@ import net.minecraft.world.World;
 import cpw.mods.fml.common.registry.GameRegistry;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragonEgg;
 
@@ -34,10 +35,12 @@ public final class FrozenEgg extends BlockContainer {
     public static void register() {
         block = new FrozenEgg();
         GameRegistry.registerBlock(block, "egg_in_ice");
+        Content.allowBlock(Content.ice, block);
         GameRegistry.registerTileEntity(Incubator.class, CommonProxy.ID + ":egg_in_ice");
     }
 
     public static boolean freeze(World w, int x, int y, int z, int type, String owner) {
+        if (!Content.ice) return false;
         Block water = w.getBlock(x, y, z);
         if (w.isRemote || water != Blocks.water && water != Blocks.flowing_water || w.getTileEntity(x, y, z) != null)
             return false;
@@ -87,7 +90,13 @@ public final class FrozenEgg extends BlockContainer {
             EntityIafDragonEgg egg = new EntityIafDragonEgg(w);
             egg.initialize(4 + (meta & 3), ice.owner);
             egg.setLocationAndAngles(x + .5, y + .5, z + .5, 0, 0);
-            w.spawnEntityInWorld(egg);
+            if (!w.spawnEntityInWorld(egg)) dropBlockAsItem(
+                w,
+                x,
+                y,
+                z,
+                new net.minecraft.item.ItemStack(
+                    industries.angelic.mobrewindiceandfire.DragonItems.egg[4 + (meta & 3)]));
         }
         super.breakBlock(w, x, y, z, old, meta);
     }
@@ -100,7 +109,7 @@ public final class FrozenEgg extends BlockContainer {
 
         @Override
         public void updateEntity() {
-            if (worldObj.isRemote || !active || isInvalid()) return;
+            if (!Content.ice || worldObj.isRemote || !active || isInvalid()) return;
             if (++age < Config.dragonEggTime) {
                 if (age % 20 == 0) markDirty();
                 return;

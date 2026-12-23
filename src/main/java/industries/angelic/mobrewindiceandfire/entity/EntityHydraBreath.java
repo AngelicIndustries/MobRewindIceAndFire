@@ -40,10 +40,10 @@ public final class EntityHydraBreath extends EntityThrowable {
 
     @Override
     protected void onImpact(MovingObjectPosition hit) {
-        if (worldObj.isRemote || hit.entityHit instanceof EntityHydra
+        if (worldObj.isRemote || HitPart.target(hit.entityHit) instanceof EntityHydra
             || hit.entityHit != null && hit.entityHit.isEntityEqual(getThrower())) return;
-        if (hit.entityHit instanceof EntityLivingBase living) {
-            living.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), 2);
+        if (HitPart.target(hit.entityHit) instanceof EntityLivingBase living) {
+            hit.entityHit.attackEntityFrom(DamageSource.causeThrownDamage(this, getThrower()), 2);
             living.addPotionEffect(new PotionEffect(Potion.poison.id, 60, 0));
         }
         setDead();

@@ -27,9 +27,10 @@ import net.minecraftforge.common.BiomeDictionary;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
-public final class EntityTroll extends EntityMob {
+public final class EntityTroll extends EntityMob implements HitPart.BoundedOwner {
 
     public static final String[] TYPES = { "forest", "frost", "mountain" };
     public static final String[] WEAPONS = { "axe", "column", "column_forest", "column_frost", "hammer", "trunk",
@@ -42,6 +43,7 @@ public final class EntityTroll extends EntityMob {
 
     public EntityTroll(World w) {
         super(w);
+        targets = CreatureParts.create(this);
         setSize(1.2F, 3.5F);
         stepHeight = 1;
         experienceValue = 15;
@@ -175,7 +177,7 @@ public final class EntityTroll extends EntityMob {
         if (variant() == 0) dropItem(
             Item.getItemFromBlock(rand.nextBoolean() ? Blocks.red_mushroom : Blocks.brown_mushroom),
             1 + rand.nextInt(2));
-        if (!Config.trollWeapons) return;
+        if (!Content.equipment || !Config.trollWeapons) return;
         if (rand.nextInt(3) == 0)
             entityDropItem(new ItemStack(CommonProxy.trollWeapons[weapon()], 1, rand.nextInt(250)), .5F);
         else {
@@ -232,5 +234,23 @@ public final class EntityTroll extends EntityMob {
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
     public int angelica$getLuminanceRGB() {
         return CreatureLights.color(this);
+    }
+
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (targets != null) targets.place(this);
     }
 }

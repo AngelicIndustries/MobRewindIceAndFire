@@ -9,6 +9,7 @@ import net.minecraft.entity.EnumCreatureAttribute;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIAttackOnCollide;
+import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.ai.EntityAIHurtByTarget;
 import net.minecraft.entity.ai.EntityAILookIdle;
 import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
@@ -27,9 +28,10 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
-public abstract class EntityDread extends EntityMob {
+public abstract class EntityDread extends EntityMob implements HitPart.BoundedOwner {
 
     public enum Kind {
 
@@ -78,15 +80,88 @@ public abstract class EntityDread extends EntityMob {
         }
     }
 
-    public static final class Scuttler extends EntityDread {
+    public static final class Scuttler extends EntityDread implements Nimble.Host {
+
+        private final Nimble climbing;
 
         public Scuttler(World w) {
             super(w, Kind.SCUTTLER);
+            climbing = Nimble.Host.attach(this, kind.speed);
+            tasks.addTask(2, climbing == null ? new EntityAIAttackOnCollide(this, 1, true) : new ClimbingMelee());
+        }
+
+        // Vanilla probes a complete path before starting and adds ten ticks of
+        // backoff each time a queued route has no endpoint yet. A moving target
+        // must not starve the current search or permanently slow down pursuit.
+        private final class ClimbingMelee extends EntityAIBase {
+
+            private EntityLivingBase pursuit;
+            private int repath;
+
+            ClimbingMelee() {
+                setMutexBits(3);
+            }
+
+            @Override
+            public boolean shouldExecute() {
+                EntityLivingBase enemy = getAttackTarget();
+                return enemy != null && enemy.isEntityAlive();
+            }
+
+            @Override
+            public boolean continueExecuting() {
+                if (!shouldExecute()) return false;
+                EntityLivingBase enemy = getAttackTarget();
+                return isWithinHomeDistance(
+                    MathHelper.floor_double(enemy.posX),
+                    MathHelper.floor_double(enemy.posY),
+                    MathHelper.floor_double(enemy.posZ));
+            }
+
+            @Override
+            public void resetTask() {
+                pursuit = null;
+                getNavigator().clearPathEntity();
+            }
+
+            @Override
+            public void updateTask() {
+                EntityLivingBase enemy = getAttackTarget();
+                if (enemy == null) return;
+                getLookHelper().setLookPositionWithEntity(enemy, 30, 30);
+                if (pursuit != enemy
+                    || (--repath <= 0 && (getNavigator().noPath() || getNavigator().getPath() != null))) {
+                    pursuit = enemy;
+                    repath = 10 + rand.nextInt(5);
+                    getNavigator().tryMoveToEntityLiving(enemy, 1);
+                }
+                // EntityDread owns the strike animation, damage frame and cooldown.
+                if (getDistanceSq(enemy.posX, enemy.boundingBox.minY, enemy.posZ) <= 4 * width * width + enemy.width)
+                    attackEntityAsMob(enemy);
+            }
+        }
+
+        @Override
+        public Nimble climbing() {
+            return climbing;
+        }
+
+        @Override
+        public void moveEntityWithHeading(float side, float forward) {
+            if (climbing != null && climbing.travel(side, forward)) return;
+            super.moveEntityWithHeading(side, forward);
+            if (climbing != null) climbing.afterVanillaTravel();
+        }
+
+        @Override
+        protected float func_110146_f(float yaw, float distance) {
+            if (climbing != null && climbing.faceTravel()) return distance;
+            return super.func_110146_f(yaw, distance);
         }
 
         @Override
         public boolean isOnLadder() {
-            return isCollidedHorizontally;
+            return climbing == null && isCollidedHorizontally;
         }
 
         @Override
@@ -95,25 +170,113 @@ public abstract class EntityDread extends EntityMob {
 
     public static final class Knight extends EntityDread {
 
+        private int cooldown;
+
         public Knight(World w) {
             super(w, Kind.KNIGHT);
+            tasks.addTask(2, new Charge());
         }
 
         @Override
-        protected void updateAITasks() {
-            super.updateAITasks();
-            if (ridingEntity != null || ticksExisted % 10 != 0) return;
-            for (Object o : worldObj.getEntitiesWithinAABB(EntityHorse.class, boundingBox.expand(16, 7, 16))) {
+        public double getYOffset() {
+            return ridingEntity instanceof EntityHorse ? -.6 : super.getYOffset();
+        }
+
+        private EntityHorse findHorse() {
+            EntityHorse nearest = null;
+            double best = getAttackTarget() == null ? 256 : 4;
+            double radius = Math.sqrt(best);
+            for (Object o : worldObj.getEntitiesWithinAABB(EntityHorse.class, boundingBox.expand(radius, 7, radius))) {
                 EntityHorse horse = (EntityHorse) o;
-                if (horse.isChild() || horse.isTame()
+                double distance = getDistanceSqToEntity(horse);
+                if (distance >= best || horse.isChild()
+                    || horse.isTame() && !(horse instanceof EntityDreadHorse)
+                    || horse.isHorseSaddled()
                     || horse.riddenByEntity != null
                     || !horse.isEntityAlive()
                     || !canEntityBeSeen(horse)) continue;
-                if (getDistanceSqToEntity(horse) < 4) {
-                    mountEntity(horse);
-                    getNavigator().clearPathEntity();
-                } else getNavigator().tryMoveToEntityLiving(horse, 1.25);
-                break;
+                nearest = horse;
+                best = distance;
+            }
+            return nearest;
+        }
+
+        // Only one navigator pursues a target. The rider's feet are above the ground and
+        // vanilla melee treats the height difference as part of its very short reach.
+        private final class Charge extends EntityAIBase {
+
+            private EntityHorse horse;
+            private int repath, nextSearch;
+
+            Charge() {
+                setMutexBits(3);
+            }
+
+            @Override
+            public boolean shouldExecute() {
+                // Check on the first AI pass, before pursuit can carry us past an adjacent mount.
+                if (ridingEntity == null && horse == null && ticksExisted >= nextSearch) {
+                    nextSearch = ticksExisted + 10;
+                    horse = findHorse();
+                }
+                return horse != null || ridingEntity != null || getAttackTarget() != null;
+            }
+
+            @Override
+            public void resetTask() {
+                horse = null;
+                repath = 0;
+                getNavigator().clearPathEntity();
+                if (ridingEntity instanceof EntityHorse mount) mount.getNavigator()
+                    .clearPathEntity();
+            }
+
+            @Override
+            public void updateTask() {
+                if (cooldown > 0) cooldown--;
+                if (ridingEntity == null && horse != null) {
+                    if (!horse.isEntityAlive() || horse.riddenByEntity != null
+                        || horse.isTame() && !(horse instanceof EntityDreadHorse)
+                        || horse.isHorseSaddled()
+                        || !canEntityBeSeen(horse)) horse = null;
+                    else if (getDistanceSqToEntity(horse) < 4) {
+                        getNavigator().clearPathEntity();
+                        horse.getNavigator()
+                            .clearPathEntity();
+                        horse.setHorseTamed(true);
+                        mountEntity(horse);
+                        horse = null;
+                        repath = 0;
+                    } else if (getAttackTarget() == null) {
+                        if (--repath <= 0) {
+                            repath = 10;
+                            if (!getNavigator().tryMoveToEntityLiving(horse, 1.25)) horse = null;
+                        }
+                        return;
+                    } else horse = null;
+                }
+                EntityLivingBase enemy = getAttackTarget();
+                if (enemy == null || !enemy.isEntityAlive()) return;
+                EntityLiving mover = ridingEntity instanceof EntityHorse mount ? mount : Knight.this;
+                getLookHelper().setLookPositionWithEntity(enemy, 35, 30);
+                double reach = (mover == Knight.this ? 1.35 : 2) + enemy.width * .5;
+                double dx = enemy.posX - mover.posX, dz = enemy.posZ - mover.posZ;
+                boolean close = dx * dx + dz * dz <= reach * reach && enemy.boundingBox.maxY >= mover.posY - .5
+                    && enemy.boundingBox.minY <= boundingBox.maxY + .5
+                    && canEntityBeSeen(enemy);
+                if (close) {
+                    mover.getNavigator()
+                        .clearPathEntity();
+                    repath = 0;
+                    if (cooldown == 0) {
+                        attackEntityAsMob(enemy);
+                        cooldown = 20;
+                    }
+                } else if (--repath <= 0) {
+                    repath = 8;
+                    mover.getNavigator()
+                        .tryMoveToEntityLiving(enemy, mover == Knight.this ? 1 : 1.3);
+                }
             }
         }
     }
@@ -128,6 +291,7 @@ public abstract class EntityDread extends EntityMob {
     protected EntityDread(World world, Kind kind) {
         super(world);
         this.kind = kind;
+        targets = CreatureParts.create(this);
         setSize(kind.width, kind.height);
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(kind.hp);
         setHealth(kind.hp);
@@ -135,7 +299,8 @@ public abstract class EntityDread extends EntityMob {
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(kind.speed);
         getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
         tasks.addTask(1, new EntityAISwimming(this));
-        if (kind != Kind.LICH) tasks.addTask(2, new EntityAIAttackOnCollide(this, 1, true));
+        if (kind != Kind.LICH && kind != Kind.KNIGHT && kind != Kind.SCUTTLER)
+            tasks.addTask(2, new EntityAIAttackOnCollide(this, 1, true));
         tasks.addTask(5, new EntityAIWander(this, .8));
         tasks.addTask(6, new EntityAILookIdle(this));
         targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
@@ -203,6 +368,22 @@ public abstract class EntityDread extends EntityMob {
     }
 
     @Override
+    public boolean getCanSpawnHere() {
+        // Some lighting engines leave full skylight beneath generated roofs. Keep torches,
+        // peaceful difficulty, fluids and occupied blocks effective in the sealed room.
+        int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(boundingBox.minY),
+            z = MathHelper.floor_double(posZ);
+        if (kind != Kind.LICH && industries.angelic.mobrewindiceandfire.block.Mausoleum.onFloor(worldObj, x, y, z))
+            return worldObj.difficultySetting != net.minecraft.world.EnumDifficulty.PEACEFUL
+                && worldObj.getSavedLightValue(net.minecraft.world.EnumSkyBlock.Block, x, y, z) <= 7
+                && worldObj.checkNoEntityCollision(boundingBox)
+                && worldObj.getCollidingBoundingBoxes(this, boundingBox)
+                    .isEmpty()
+                && !worldObj.isAnyLiquid(boundingBox);
+        return super.getCanSpawnHere();
+    }
+
+    @Override
     protected boolean isAIEnabled() {
         return true;
     }
@@ -229,10 +410,10 @@ public abstract class EntityDread extends EntityMob {
                 resize(.5F + rand.nextFloat() * 1.15F);
                 break;
             case KNIGHT:
-                setCurrentItemOrArmor(0, new ItemStack(CommonProxy.knightSword));
+                setCurrentItemOrArmor(0, new ItemStack(Content.equipment ? CommonProxy.knightSword : Items.iron_sword));
                 break;
             case LICH:
-                setCurrentItemOrArmor(0, new ItemStack(CommonProxy.lichStaff));
+                if (Content.equipment) setCurrentItemOrArmor(0, new ItemStack(CommonProxy.lichStaff));
                 break;
             case THRALL:
                 int roll = rand.nextInt(20);
@@ -240,7 +421,8 @@ public abstract class EntityDread extends EntityMob {
                     0,
                     new ItemStack(
                         roll == 0 ? Items.diamond_sword
-                            : roll < 4 ? Items.iron_sword : roll < 12 ? CommonProxy.dreadSword : Items.bone));
+                            : roll < 4 ? Items.iron_sword
+                                : roll < 12 && Content.equipment ? CommonProxy.dreadSword : Items.bone));
                 break;
             default:
                 break;
@@ -416,5 +598,29 @@ public abstract class EntityDread extends EntityMob {
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
     public int angelica$getLuminanceRGB() {
         return CreatureLights.color(this);
+    }
+
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, targets == null ? null : targets.clearance, dx, dy, dz, super::moveEntity);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (this instanceof Scuttler s && s.climbing != null) s.climbing.sync();
+        if (targets != null) targets.place(this);
     }
 }

@@ -6,7 +6,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
-import net.minecraft.entity.IEntityMultiPart;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.boss.EntityDragonPart;
 import net.minecraft.entity.monster.IMob;
@@ -28,7 +27,9 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.core.motion.Move;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.CreatureArmor;
 import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.Dragonsteel.Barding;
@@ -36,7 +37,7 @@ import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.block.DragonForge;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
-public abstract class EntityIafDragon extends Mount implements IEntityMultiPart {
+public abstract class EntityIafDragon extends Mount {
 
     public enum Element {
 
@@ -83,20 +84,31 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
     }
 
     private static final float[] GROWTH = { 1, 3, 7, 12.5F, 20, 30 };
-    private static final int MALE = 1, ASLEEP = 2, STREAM = 4, STOP_GROWTH = 8, SWIMMING = 16;
+    private static final int MALE = 1, ASLEEP = 2, STREAM = 4, STOP_GROWTH = 8, SWIMMING = 16, PADDLING = 32;
     public final Element element;
     String bond = "";
     private final PetOrders orders = new PetOrders(this, false);
-    private final Part[] parts = new Part[12];
+    final DragonBends bends = new DragonBends();
+    private final HitPart[] parts = BodyPose.parts(this);
+    private final TerrainClearance clearance = new TerrainClearance(parts, BodyPose.DRAGON_SPINE);
     private final java.util.concurrent.atomic.AtomicBoolean leaveShoulder = new java.util.concurrent.atomic.AtomicBoolean();
     private final AtomicInteger pendingAttack = new AtomicInteger(-1);
-    private int ageTicks, previousDay = -1, flightTime, attackTimer, lastInput, commands, wakeTime, breathTicks, roar;
+    private Move[] wanderRoute;
+    private int waypoint, routeTick, progressTick;
+    private double remaining;
+    private int ageTicks, previousDay = -1, attackTimer, lastInput, commands, wakeTime, breathTicks, roar;
     private EntityLivingBase biting;
     public int bite;
     private float sleep, prevSleep, swim, prevSwim, stroke, prevStroke;
 
     public float swimPose(float partial) {
         return prevSwim + partial * (swim - prevSwim);
+    }
+
+    private float paddling, prevPaddling;
+
+    float paddling(float partial) {
+        return prevPaddling + partial * (paddling - prevPaddling);
     }
 
     public float stroke(float partial) {
@@ -110,7 +122,6 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         this.element = element;
         isImmuneToFire = element == Element.FIRE;
         ignoreFrustumCheck = true;
-        for (int i = 0; i < parts.length; i++) parts[i] = new Part(this, i);
         growTo(0, true);
     }
 
@@ -124,6 +135,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
     @Override
     protected void entityInit() {
         super.entityInit();
+        DragonBends.watch(this);
         dataWatcher.addObject(22, 0);
         dataWatcher.addObject(23, (byte) 0);
         dataWatcher.addObject(24, (byte) 50);
@@ -198,7 +210,8 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         int defense = 0;
         for (int slot = 1; slot <= 4; slot++) {
             ItemStack item = getEquipmentInSlot(slot);
-            if (item != null && item.getItem() instanceof Barding piece) defense += piece.protection();
+            if (item != null && Content.available(item) && item.getItem() instanceof Barding piece)
+                defense += piece.protection();
         }
         // Scale the bonus into the remaining protection below vanilla's invulnerability threshold.
         return base + Math.round((23 - base) * defense / 40F);
@@ -231,8 +244,6 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         double x = posX, y = posY, z = posZ;
         setScale(Math.min(7, renderScale() * 1.05F));
         setPosition(x, y, z);
-        for (int i = 0; i < parts.length; i++)
-            parts[i].resize(renderScale() * (i == 3 ? .58F : i < 4 ? .48F : i < 10 ? .48F : .6F));
     }
 
     public void nest(java.util.Random random, boolean underground) {
@@ -343,7 +354,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
             if (!worldObj.isRemote) leaveShoulder.set(true);
             return true;
         }
-        if (stack != null && stack.getItem() instanceof Barding piece) {
+        if (stack != null && Content.available(stack) && stack.getItem() instanceof Barding piece) {
             if (worldObj.isRemote) return true;
             ItemStack old = getEquipmentInSlot(piece.slot);
             if (old != null && old.isItemEqual(stack)) return true;
@@ -467,7 +478,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
 
     public void land() {
         landing = true;
-        flightTime = 0;
+        wanderRoute = null;
         goalTime = 0;
     }
 
@@ -505,7 +516,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
     }
 
     private boolean allied(Entity e) {
-        if (e == this || e == riddenByEntity || e instanceof Part part && part.entityDragonObj == this) return true;
+        if (e == this || e == riddenByEntity || e instanceof HitPart part && part.entityDragonObj == this) return true;
         if (e instanceof EntityPlayer p
             && (p.capabilities.disableDamage || owns(p) || worldObj.difficultySetting == EnumDifficulty.PEACEFUL))
             return true;
@@ -626,7 +637,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
     }
 
     private Vec3 mouth() {
-        Part head = parts[3];
+        HitPart head = parts[3];
         return Vec3.createVectorHelper(head.posX, head.posY + head.height * .5, head.posZ);
     }
 
@@ -787,6 +798,12 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         super.onLivingUpdate();
         prevSwim = swim;
         swim = MathHelper.clamp_float(swim + (flag(SWIMMING) && !airborne() ? .12F : -.12F), 0, 1);
+        if (!worldObj.isRemote && element == Element.ICE) {
+            double dx = posX - prevPosX, dz = posZ - prevPosZ;
+            flag(PADDLING, flag(SWIMMING) && dx * dx + dz * dz > .0009);
+        }
+        prevPaddling = paddling;
+        paddling = MathHelper.clamp_float(paddling + (flag(PADDLING) ? .12F : -.08F), 0, 1);
         prevStroke = stroke;
         if (swim > 0) {
             double speed = getDistanceSq(prevPosX, prevPosY, prevPosZ);
@@ -794,7 +811,7 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         }
         prevSleep = sleep;
         sleep = MathHelper.clamp_float(sleep + (asleep() ? .07F : -.07F), 0, 1);
-        if (airborne() && ticksExisted % 22 == 0 && !worldObj.isRemote)
+        if (airborne() && Wingbeat.dragonTick(this) == 0 && !worldObj.isRemote)
             playSound(CommonProxy.ID + ":dragon.flight", 1, 1);
     }
 
@@ -803,8 +820,15 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         super.onUpdate();
         if (!isDead && !bond.isEmpty()) SummoningCrystal.track(this);
         if (airborne() || rider() != null) renderYawOffset = rotationYaw;
+        if (!worldObj.isRemote) clearance.turn(this);
+        else DragonBends.align(this);
         placeParts();
         if (worldObj.isRemote && breathing()) particles();
+    }
+
+    @Override
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, clearance, dx, dy, dz, super::moveEntity);
     }
 
     @Override
@@ -853,7 +877,16 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
             getNavigator().clearPathEntity();
             if (target != null) seek(target.posX, target.posY, target.posZ, .31);
             else if (follow != null) glide(0, 0, 0, .32);
-            else wander(.13 + stage() * .023, true);
+            else if (roomToSwim()) wander(.13 + stage() * .023, true);
+            else {
+                // A short pool cannot fit a turn. Float near the surface instead of chasing
+                // new waypoints across the banks and folding both ends on every stroke.
+                goalTime = 0;
+                int x = MathHelper.floor_double(posX), z = MathHelper.floor_double(posZ);
+                int y = MathHelper.floor_double(posY + .15);
+                double rise = waterAt(x, y + 1, z) ? .16 : Math.min(.16, (y + .5 - posY) * .25);
+                glide(0, rise, 0, .4);
+            }
             return;
         }
         if (target != null) {
@@ -876,28 +909,89 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
             return;
         }
         if (airborne()) {
-            if (--flightTime <= 0 || landing || isCollidedHorizontally) {
+            if (landing || isCollidedHorizontally || !followRoute()) {
+                wanderRoute = null;
                 glide(0, -.23, 0, .3);
                 if (onGround || isInWater()) {
                     fly(false);
                     landing = false;
                 }
-            } else seek(goalX, goalY, goalZ, .4);
+            }
             return;
         }
         if (landing) landing = false;
         if (onGround && ticksExisted % 60 == 0 && follow == null) {
             int x = orders.home == null ? MathHelper.floor_double(posX) : orders.home.posX;
             int z = orders.home == null ? MathHelper.floor_double(posZ) : orders.home.posZ;
-            if (stage() > 1 && rand.nextInt(8) == 0 && openAbove()) {
-                goalX = x + rand.nextInt(49) - 24;
-                goalY = Math.min(Habitat.ceiling(worldObj) - 11, posY + 6 + rand.nextInt(9));
-                goalZ = z + rand.nextInt(49) - 24;
-                flightTime = 65 + rand.nextInt(45);
-                fly(true);
-            } else getNavigator().tryMoveToXYZ(x + rand.nextInt(15) - 7, posY, z + rand.nextInt(15) - 7, .7);
+            if (stage() > 1 && rand.nextInt(8) == 0 && openAbove() && WingSpace.canFly(this)) {
+                int ceiling = Habitat.ceiling(worldObj) - 11;
+                for (int i = 0; i < 3; i++) {
+                    double gx = x + rand.nextInt(49) - 24;
+                    double gy = Math.min(ceiling, posY + 6 + rand.nextInt(9));
+                    double gz = z + rand.nextInt(49) - 24;
+                    if (startWanderFlight(gx, gy, gz)) return;
+                }
+            }
+            getNavigator().tryMoveToXYZ(x + rand.nextInt(15) - 7, posY, z + rand.nextInt(15) - 7, .7);
         }
         walk(side, forward);
+    }
+
+    boolean startWanderFlight(double x, double y, double z) {
+        if (getDistanceSq(x, y, z) <= 1) return false;
+        Move[] route = AirTravel.route(this, Move.toward(x, y, z, .4F), Habitat.ceiling(worldObj) - 11);
+        if (route.length == 0) return false;
+        fly(true);
+        if (!airborne()) return false;
+        getNavigator().clearPathEntity();
+        wanderRoute = route;
+        waypoint = 0;
+        remaining = Double.POSITIVE_INFINITY;
+        routeTick = ticksExisted;
+        return followRoute();
+    }
+
+    private boolean followRoute() {
+        // Riding, combat and swimming interrupt the trip. Never resume an old destination.
+        if (wanderRoute == null || ticksExisted - routeTick > 1) return false;
+        routeTick = ticksExisted;
+        while (waypoint < wanderRoute.length) {
+            Move next = wanderRoute[waypoint];
+            double distance = Math.sqrt(getDistanceSq(next.x(), next.y(), next.z()));
+            if (distance <= 1) {
+                waypoint++;
+                remaining = Double.POSITIVE_INFINITY;
+                continue;
+            }
+            // Wing or spine clearance can stop motion before vanilla reports a collision.
+            // Allow long trips while progress continues, and land promptly if a new wall appears.
+            if (distance < remaining - .8) {
+                remaining = distance;
+                progressTick = ticksExisted;
+            } else if (ticksExisted - progressTick >= 12) return false;
+            seek(next.x(), next.y(), next.z(), next.speed());
+            return true;
+        }
+        return false;
+    }
+
+    private boolean roomToSwim() {
+        int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(posY + .15),
+            z = MathHelper.floor_double(posZ);
+        int span = Math.max(3, MathHelper.ceiling_float_int(width * 2));
+        return waterSpan(x, y, z, 1, 0, span) && waterSpan(x, y, z, 0, 1, span);
+    }
+
+    private boolean waterSpan(int x, int y, int z, int dx, int dz, int span) {
+        int room = 1;
+        for (int side = -1; side <= 1; side += 2) {
+            for (int i = 1; room < span; i++) {
+                int a = x + i * side * dx, b = z + i * side * dz;
+                if (!worldObj.blockExists(a, y, b) || !waterAt(a, y, b)) break;
+                room++;
+            }
+        }
+        return room >= span;
     }
 
     private boolean openAbove() {
@@ -909,7 +1003,21 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
 
     @Override
     protected double limitAscent(double rise) {
-        return posY > Habitat.ceiling(worldObj) - 11 ? Math.min(-.15, rise) : rise;
+        if (posY > Habitat.ceiling(worldObj) - 11) return Math.min(-.15, rise);
+        // Stop below the ceiling while the wings can still beat. Climbing into it
+        // first would cut lift and make a held jump key repeatedly drop the rider.
+        if (airborne() && rise > 0 && !noClip) {
+            double top = posY + renderScale() * 3.5;
+            AxisAlignedBB room = AxisAlignedBB.getBoundingBox(
+                boundingBox.minX,
+                boundingBox.maxY,
+                boundingBox.minZ,
+                boundingBox.maxX,
+                top + rise,
+                boundingBox.maxZ);
+            for (AxisAlignedBB hit : worldObj.func_147461_a(room)) rise = Math.max(0, Math.min(rise, hit.minY - top));
+        }
+        return rise;
     }
 
     @Override
@@ -943,6 +1051,8 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         flag(STOP_GROWTH, n.getBoolean("AgingDisabled"));
         flag(ASLEEP, n.getBoolean("Sleeping"));
         fly(n.getBoolean("Flying") && stage() > 1 && !isSitting());
+        // Initialise the body before solving contacts for the first tick after loading.
+        prevRenderYawOffset = renderYawOffset = prevRotationYawHead = rotationYawHead = rotationYaw;
         placeParts();
     }
 
@@ -967,103 +1077,15 @@ public abstract class EntityIafDragon extends Mount implements IEntityMultiPart 
         super.onDeathUpdate();
     }
 
-    public static final class Part extends EntityDragonPart {
-
-        private final EntityIafDragon dragon;
-
-        Part(EntityIafDragon dragon, int index) {
-            super(dragon, index < 4 ? "neck" + index : index < 10 ? "tail" + index : "wing" + index, .5F, .5F);
-            this.dragon = dragon;
-        }
-
-        public EntityIafDragon parent() {
-            return dragon;
-        }
-
-        @Override
-        public boolean interactFirst(EntityPlayer player) {
-            return dragon.interactFirst(player);
-        }
-
-        @Override
-        public boolean canBeCollidedWith() {
-            return dragon.isEntityAlive();
-        }
-
-        void resize(float width) {
-            setSize(width, width);
-        }
-
-        void place(double forward, double side, double lift) {
-            double angle = Math.toRadians(dragon.renderYawOffset), c = Math.cos(angle), s = Math.sin(angle);
-            double scale = dragon.renderScale();
-            prevPosX = lastTickPosX = posX;
-            prevPosY = lastTickPosY = posY;
-            prevPosZ = lastTickPosZ = posZ;
-            setPosition(
-                dragon.posX + scale * (c * side - s * forward),
-                dragon.posY + scale * lift - height * .5,
-                dragon.posZ + scale * (s * side + c * forward));
-        }
-    }
-
-    // Collision centers in body lengths. The last neck box covers the skull and muzzle.
-    // Keep these on both sides so a server can resolve part clicks without loading Tabula.
-    private static final double[] NECK = { .65, .98, 1.31, 1.68 };
-    private static final double[] TAIL = { .32, .72, 1.14, 1.56, 1.98, 2.38 };
-
     private void placeParts() {
-        double pose = breathing() ? 0 : sitPose(1);
-        double water = breathing() ? 0 : swim;
-        double flight = breathing() ? 0 : flightPose(1);
-        boolean ice = element == Element.ICE, storm = element == Element.LIGHTNING;
-        double nod = Math.toRadians(MathHelper.clamp_float(rotationPitch, -35, 35)) * .5 * (1 - sleep);
-        double turn = Math.toRadians(
-            MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(rotationYawHead - renderYawOffset), -45, 45)) * .7
-            * (1 - sleep);
-        for (int i = 0; i < 4; i++) {
-            double t = i / 3D;
-            double forward = NECK[i] - pose * t * (storm ? .21 : .06);
-            double height = .67 + .035 * t + pose * t * (storm ? .52 : ice ? .26 : .18) + flight * (.08 + .11 * t);
-            height -= water * .3;
-            double restY = storm ? .8 + .42 * t : Math.max(.14, .33 - .35 * t);
-            double restX = ice ? .66 + .3 * t : .66 + .84 * t;
-            double bend = (forward - .6) * t;
-            double side = -Math.sin(turn) * bend;
-            forward -= (1 - Math.cos(turn) * Math.cos(nod)) * bend;
-            height -= Math.sin(nod) * bend;
-            parts[i].place(
-                forward + (restX - forward) * sleep,
-                side * (1 - sleep) - (ice ? .8 : .32) * t * t * sleep,
-                height + (restY - height) * sleep);
-        }
-        for (int i = 0; i < 6; i++) {
-            double t = (i + 1) / 6D;
-            double height = .76 - .27 * t + flight * .46 * t - pose * (.24 + .21 * t);
-            height += water * (t * .68 - .36);
-            double curling = sleep * t * t;
-            double forward = TAIL[i] - (ice ? 1.42 : storm ? .77 : 1.04) * curling;
-            double side = (storm ? 1.24 : ice ? -1.62 : -1.48) * curling;
-            parts[i + 4].place(-forward, side, height * (1 - sleep) + Math.max(.09, .45 - .46 * t) * sleep);
-        }
-        double wing = .72 - .34 * sleep - .2 * pose - .31 * water;
-        parts[10].place(.18, .56, wing);
-        parts[11].place(.18, -.56, wing);
-    }
-
-    @Override
-    public World func_82194_d() {
-        return worldObj;
+        BodyPose.of(element.name + "dragon")
+            .place(this, parts, renderScale());
+        clearance.remember(this);
     }
 
     @Override
     public EntityDragonPart[] getParts() {
         return parts;
-    }
-
-    @Override
-    public boolean attackEntityFromPart(EntityDragonPart part, DamageSource src, float amount) {
-        return part.entityDragonObj == this && attackEntityFrom(src, amount);
     }
 
     @cpw.mods.fml.common.Optional.Method(modid = "supernova")

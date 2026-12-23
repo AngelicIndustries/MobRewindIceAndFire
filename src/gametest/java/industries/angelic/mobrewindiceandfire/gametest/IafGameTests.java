@@ -25,6 +25,7 @@ import industries.angelic.behavioral.gametest.TestPlayer;
 import industries.angelic.depensurer.api.DepEnsurerAPI;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
+import industries.angelic.mobrewindiceandfire.entity.DragonFlightGameTests;
 import industries.angelic.mobrewindiceandfire.entity.EntityHippocampus;
 import industries.angelic.mobrewindiceandfire.entity.EntityHippogryph;
 import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
@@ -40,6 +41,7 @@ public final class IafGameTests {
     @Mod.EventHandler
     public void init(FMLInitializationEvent e) {
         GameTests.register(IafGameTests.class);
+        GameTests.register(DragonFlightGameTests.class);
     }
 
     private static void hold(EntityPlayer p, Item item) {

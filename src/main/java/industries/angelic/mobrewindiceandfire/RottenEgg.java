@@ -18,7 +18,8 @@ public final class RottenEgg extends Item {
 
     @SubscribeEvent
     public void lay(LivingUpdateEvent e) {
-        if (e.entityLiving instanceof EntityChicken hen && !hen.worldObj.isRemote
+        if (Content.cockatrices && e.entityLiving instanceof EntityChicken hen
+            && !hen.worldObj.isRemote
             && hen.timeUntilNextEgg == 1
             && !hen.isChild()
             && !hen.func_152116_bZ()
@@ -31,9 +32,10 @@ public final class RottenEgg extends Item {
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (!player.capabilities.isCreativeMode) stack.stackSize--;
+        if (!Content.cockatrices) return stack;
         world.playSoundAtEntity(player, "random.bow", .5F, .4F / (itemRand.nextFloat() * .4F + .8F));
-        if (!world.isRemote) world.spawnEntityInWorld(new EntityCockatriceEgg(world, player));
+        if (!world.isRemote && world.spawnEntityInWorld(new EntityCockatriceEgg(world, player))
+            && !player.capabilities.isCreativeMode) stack.stackSize--;
         return stack;
     }
 }

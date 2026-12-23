@@ -14,6 +14,7 @@ import net.minecraft.world.chunk.IChunkProvider;
 import cpw.mods.fml.common.IWorldGenerator;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntityHydra;
 
@@ -21,6 +22,7 @@ public final class HydraLair implements IWorldGenerator {
 
     @Override
     public void generate(Random random, int cx, int cz, World w, IChunkProvider generator, IChunkProvider provider) {
+        if (!(Content.structures && Content.hydras)) return;
         if (Config.hydraChance == 0 || w.provider.dimensionId != 0
             || !w.getWorldInfo()
                 .isMapFeaturesEnabled()
@@ -33,6 +35,7 @@ public final class HydraLair implements IWorldGenerator {
 
     // Keep the mound inside one chunk. Check the whole footprint before changing any block.
     public static boolean place(World w, Random random, int x, int y, int z) {
+        if (!(Content.structures && Content.hydras)) return false;
         if (w.isRemote || y < 3
             || y + 6 >= Habitat.ceiling(w)
             || !Habitat.soil(w.getBlock(x, y - 1, z))

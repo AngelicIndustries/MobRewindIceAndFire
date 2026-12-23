@@ -224,11 +224,55 @@ The full 70% bonus applies before normal armor. Breath protection does not preve
 
 ## Optional integrations
 
-* An Extra Touch adds camera shake to dragon, Sea Serpent and Troll roars. Its sound settings take priority.
+* An Extra Touch adds camera shake to dragon calls, hurt and death sounds, and to Sea Serpent and Troll roars. Its sound settings take priority.
+* Nimble Spiders lets Dread Scuttlers and adult Myrmex climb walls and ceilings.
+  Royals switch back to flight under open sky. Swarmers keep flying.
 * With Supernova, eyes, dragon breath, Pixie jars, Myrmex resin and active Dragonforges cast colored light.
 * Biomic swamps and SaltyMod Salt Marshes qualify for Hydra lairs and Stymphalian Birds.
   Structure placement uses the dimension height. Tall Biomic terrain also raises the dragon den layer.
 * Vintage Damage Indicators includes type defaults for these creatures. You can edit them in VDI.
+
+## Flight animation
+
+Flying creatures rise and dip with their wings. Riders and the camera follow the same motion.
+To turn this off, set `B:flightBobbing=false` under `client` in `config/mobrewindiceandfire.cfg`
+and restart the client. This has no effect on steering or server altitude.
+
+## Content switches
+
+Edit `config/mobrewindiceandfire.cfg` on the client and server, then restart both.
+All switches below default to true. In `content`, set `B:enabled=false` to turn off gameplay.
+Keep the mod installed to preserve registry IDs. Saved mobs return when you re-enable them.
+Existing blocks and inventory items stay in the world. Back up your world before changing a pack.
+
+| Switch in `content` | What it controls |
+| --- | --- |
+| `naturalSpawns` | Biome spawn lists and open-ocean Sea Serpent encounters |
+| `structures` | New villages, graveyards, mausoleums, lairs, nests, dens and roosts |
+| `spawnEggs` | Creative eggs, including dispenser use and changing mob spawners |
+| `recipes` | Crafting recipes added by this mod |
+| `equipment` | Armor, barding, weapons, tools and the blindfold |
+| `dragonsteel` | Dragonforges, ingots, storage blocks and Dragonsteel equipment |
+
+Use `mobs` to block a family from all spawn sources, including Just Another Spawner, commands,
+eggs, summons and structures. A zero weight only affects the mod's own biome spawn list.
+The family switches also cover related items and recipes. Shared ingredients stay available
+when another enabled family needs them.
+
+* `pixies`, `hippocampi`, `hippogryphs`, `amphitheres`, `cockatrices`, `stymphalianBirds`
+* `ghosts`, `trolls`, `dread` (all Dread troops and horses), `myrmex` (all castes)
+* `hydras`, `seaSerpents`, `fireDragons`, `iceDragons`, `lightningDragons`
+
+For example, set `B:fireDragons=false` in `mobs` to disable Fire Dragons, their eggs,
+roosts, dens and Fire Dragonsteel. Ice and Lightning Dragons keep their own settings.
+Set `B:structures=false` in `content` to keep mobs and spawn eggs without generating structures.
+Existing structures stay in place. Breeding eggs are separate from creative spawn eggs.
+
+The `integrations` section controls `cameraShakes`, `mountCamera`, `coloredLights`, `biomic`,
+`saltyMod`, `plantMegaPack`, `nimbleSpiders` and `critterJars`.
+With the matching Adventura Arcana Core update,
+turning off Pixies also stops Core from suppressing Biomes O' Plenty Pixies. The shared jar
+still works for fireflies and Eyes in the Shadows.
 
 ## Testing
 

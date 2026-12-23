@@ -26,6 +26,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.Habitat;
 
@@ -110,6 +111,7 @@ public final class Mausoleum extends Block implements IWorldGenerator {
 
     @Override
     public void generate(Random rng, int cx, int cz, World w, IChunkProvider generator, IChunkProvider provider) {
+        if (!(Content.structures && Content.dread)) return;
         if (Config.mausoleumChance == 0 || w.provider.dimensionId != 0
             || !w.getWorldInfo()
                 .isMapFeaturesEnabled()
@@ -128,6 +130,7 @@ public final class Mausoleum extends Block implements IWorldGenerator {
     }
 
     public static boolean place(World w, Random rng, int x, int y, int z) {
+        if (!(Content.structures && Content.dread)) return false;
         if (w.isRemote || y < 3 || y + 9 >= Habitat.ceiling(w) || !ground(w.getBlock(x, y - 1, z))) return false;
         // Reject trees, water, existing structures and cliffs before touching any part of the footprint.
         for (int i = -6; i <= 6; i++) for (int j = -6; j <= 6; j++) {
@@ -171,6 +174,11 @@ public final class Mausoleum extends Block implements IWorldGenerator {
         return true;
     }
 
+    public static boolean onFloor(World world, int x, int y, int z) {
+        return world.getBlock(x, y - 1, z) == WALL && (world.getBlockMetadata(x, y - 1, z) & 7) == TILE
+            && world.getBlock(x, y + 5, z) == WALL;
+    }
+
     private static void spawner(World w, Random rng, int x, int y, int z) {
         w.setBlock(x, y, z, Blocks.mob_spawner, 0, 2);
         if (!(w.getTileEntity(x, y, z) instanceof TileEntityMobSpawner cage)) return;
@@ -197,7 +205,9 @@ public final class Mausoleum extends Block implements IWorldGenerator {
             DragonItems.flute, CommonProxy.serpentTooth };
         for (int k = 0; k < 5; k++) chest.setInventorySlotContents(
             k * 5 + rng.nextInt(5),
-            new ItemStack(supplies[rng.nextInt(supplies.length)], 1 + rng.nextInt(3)));
-        chest.setInventorySlotContents(25 + rng.nextInt(2), new ItemStack(rare[rng.nextInt(rare.length)]));
+            new ItemStack(Content.loot(supplies[rng.nextInt(supplies.length)], Items.book), 1 + rng.nextInt(3)));
+        chest.setInventorySlotContents(
+            25 + rng.nextInt(2),
+            new ItemStack(Content.loot(rare[rng.nextInt(rare.length)], Items.diamond)));
     }
 }

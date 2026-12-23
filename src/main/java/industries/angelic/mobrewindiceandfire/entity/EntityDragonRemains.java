@@ -1,7 +1,6 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.IEntityMultiPart;
 import net.minecraft.entity.boss.EntityDragonPart;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
@@ -15,9 +14,9 @@ import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
 
 // A non-living entity keeps harvested dragons out of targeting, breeding and mount logic.
-public final class EntityDragonRemains extends Entity implements IEntityMultiPart {
+public final class EntityDragonRemains extends Entity implements HitPart.Owner {
 
-    private final Segment[] parts = new Segment[9];
+    private final HitPart[] parts = BodyPose.parts(this);
     private int sized = -1;
     private boolean female;
 
@@ -25,7 +24,6 @@ public final class EntityDragonRemains extends Entity implements IEntityMultiPar
         super(w);
         isImmuneToFire = true;
         ignoreFrustumCheck = true;
-        for (int i = 0; i < parts.length; i++) parts[i] = new Segment(this, i);
     }
 
     static boolean leave(EntityIafDragon d) {
@@ -160,21 +158,9 @@ public final class EntityDragonRemains extends Entity implements IEntityMultiPar
             double x = posX, y = posY, z = posZ;
             setSize(scale, scale * .44F);
             setPosition(x, y, z);
-            for (Segment part : parts) part.resize(scale * .54F);
         }
-        double yaw = Math.toRadians(rotationYaw), c = Math.cos(yaw), s = Math.sin(yaw);
-        double neck = element() == Element.LIGHTNING ? .48 : -.13;
-        double tail = element() == Element.LIGHTNING ? -1 : element() == Element.ICE ? -.36 : -.61;
-        for (int i = 0; i < parts.length; i++) {
-            boolean front = i < 4;
-            double t = front ? (i + 1) / 4D : (i - 3) / 5D;
-            double side = t * t * (front ? neck : tail);
-            double forward = front ? .3 + 1.39 * t : -.1 - 2 * t;
-            parts[i].setPosition(
-                posX + scale * (c * side - s * forward),
-                posY - .06 * scale,
-                posZ + scale * (s * side + c * forward));
-        }
+        BodyPose.of(element().name + "dragon")
+            .place(this, parts, scale);
     }
 
     @Override
@@ -191,38 +177,7 @@ public final class EntityDragonRemains extends Entity implements IEntityMultiPar
     }
 
     @Override
-    public World func_82194_d() {
-        return worldObj;
-    }
-
-    @Override
     public EntityDragonPart[] getParts() {
         return parts;
-    }
-
-    @Override
-    public boolean attackEntityFromPart(EntityDragonPart part, DamageSource src, float amount) {
-        return attackEntityFrom(src, amount);
-    }
-
-    private static final class Segment extends EntityDragonPart {
-
-        Segment(EntityDragonRemains body, int i) {
-            super(body, "remains" + i, .5F, .5F);
-        }
-
-        void resize(float size) {
-            setSize(size, size);
-        }
-
-        @Override
-        public boolean canBeCollidedWith() {
-            return !((EntityDragonRemains) entityDragonObj).isDead;
-        }
-
-        @Override
-        public boolean interactFirst(EntityPlayer p) {
-            return ((EntityDragonRemains) entityDragonObj).interactFirst(p);
-        }
     }
 }

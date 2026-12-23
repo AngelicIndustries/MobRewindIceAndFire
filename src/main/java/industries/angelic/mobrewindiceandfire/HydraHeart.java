@@ -16,7 +16,8 @@ final class HydraHeart extends Item {
 
     @Override
     public void onUpdate(ItemStack stack, World world, Entity holder, int slot, boolean selected) {
-        if (world.isRemote || slot < 0
+        if (!Content.hydras || world.isRemote
+            || slot < 0
             || slot > 8
             || !(holder instanceof EntityPlayer p)
             || p.getHealth() >= p.getMaxHealth()) return;

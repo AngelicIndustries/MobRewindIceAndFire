@@ -6,6 +6,7 @@ import com.gtnewhorizons.angelica.dynamiclights.config.EntityLightConfig;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
 import industries.angelic.mobrewindiceandfire.entity.EntityCockatrice;
 import industries.angelic.mobrewindiceandfire.entity.EntityGhost;
@@ -32,7 +33,9 @@ public final class CreatureLights {
     }
 
     public static int color(Entity e) {
-        if (!AVAILABLE || !e.isEntityAlive() || !EntityLightConfig.isEntityTypeEnabled(e.getClass())) return 0;
+        if (!Content.coloredLights || !AVAILABLE
+            || !e.isEntityAlive()
+            || !EntityLightConfig.isEntityTypeEnabled(e.getClass())) return 0;
         if (e.isBurning()) return 0xfff;
         if (e.isInvisible()) return 0;
         if (e instanceof EntityIafDragon dragon) {

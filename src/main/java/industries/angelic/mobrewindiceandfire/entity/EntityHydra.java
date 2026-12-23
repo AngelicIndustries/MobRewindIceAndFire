@@ -3,7 +3,6 @@ package industries.angelic.mobrewindiceandfire.entity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
-import net.minecraft.entity.IEntityMultiPart;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIAttackOnCollide;
 import net.minecraft.entity.ai.EntityAIHurtByTarget;
@@ -26,11 +25,11 @@ import net.minecraft.world.World;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
-public final class EntityHydra extends EntityMob implements IEntityMultiPart {
+public final class EntityHydra extends EntityMob implements HitPart.Owner {
 
     public static final int MAX_HEADS = 9;
     // Forge assigns the part IDs once at spawn. Keep all slots allocated across head changes.
-    private final Part[] parts = new Part[2 * MAX_HEADS + 5];
+    private final Part[] parts = new Part[3 * MAX_HEADS + 5];
     private final float[] wounds = new float[MAX_HEADS];
     private final int[] action = new int[MAX_HEADS];
     private int biteDelay, spitDelay, regrowth;
@@ -43,7 +42,6 @@ public final class EntityHydra extends EntityMob implements IEntityMultiPart {
         experienceValue = 30;
         ignoreFrustumCheck = true;
         for (int i = 0; i < parts.length; i++) parts[i] = new Part(this, i);
-        World.MAX_ENTITY_RADIUS = Math.max(World.MAX_ENTITY_RADIUS, 6);
         tasks.addTask(1, new EntityAISwimming(this));
         tasks.addTask(2, new EntityAIAttackOnCollide(this, 1, true));
         tasks.addTask(3, new EntityAIMoveTowardsRestriction(this, 1));
@@ -136,33 +134,14 @@ public final class EntityHydra extends EntityMob implements IEntityMultiPart {
         return -offset(i) * (heads() == 2 ? 20 : heads() == 3 ? 10 : heads() < 6 ? 15 : 12.5F);
     }
 
-    private static final class Part extends EntityDragonPart {
+    private static final class Part extends HitPart {
 
         final int index;
-        boolean active;
 
         Part(EntityHydra h, int i) {
-            super(h, (i < 9 ? "head" : i < 18 ? "neck" : "tail") + i, i < 9 ? 1.05F : .98F, i < 9 ? 1.25F : .94F);
+            super(h, (i < 9 ? "head" : i < 27 ? "neck" : "tail") + i);
             index = i;
         }
-
-        @Override
-        public boolean canBeCollidedWith() {
-            return active && ((EntityHydra) entityDragonObj).isEntityAlive();
-        }
-
-        void place(double x, double y, double z, boolean enabled) {
-            active = enabled;
-            setPosition(x, y, z);
-            prevPosX = lastTickPosX = x;
-            prevPosY = lastTickPosY = y;
-            prevPosZ = lastTickPosZ = z;
-        }
-    }
-
-    @Override
-    public World func_82194_d() {
-        return worldObj;
     }
 
     @Override
@@ -173,7 +152,7 @@ public final class EntityHydra extends EntityMob implements IEntityMultiPart {
     @Override
     public boolean attackEntityFromPart(EntityDragonPart part, DamageSource source, float amount) {
         if (!(part instanceof Part p) || !p.active || p.entityDragonObj != this) return false;
-        return hit(source, amount, p.index < 18 ? p.index % 9 : -1);
+        return hit(source, amount, p.index < 27 ? p.index % MAX_HEADS : -1);
     }
 
     @Override
@@ -227,27 +206,46 @@ public final class EntityHydra extends EntityMob implements IEntityMultiPart {
             addPotionEffect(new PotionEffect(Potion.regeneration.id, 30, heads() - (stump() == -1 ? 1 : 2)));
     }
 
+    private final TerrainClearance clearance = new TerrainClearance(parts, parts.length);
+
+    @Override
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, clearance, dx, dy, dz, super::moveEntity);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        clearance.turn(this);
+        placeParts();
+        clearance.remember(this);
+    }
+
     private void placeParts() {
         double yaw = Math.toRadians(renderYawOffset), sin = Math.sin(yaw), cos = Math.cos(yaw);
         for (int i = 0; i < MAX_HEADS; i++) {
-            boolean active = i < heads() && i != stump();
-            double side = offset(i) * .26, a = yaw + Math.toRadians(spread(i));
-            double x = posX + side * cos - .95 * sin, z = posZ + side * sin + .95 * cos;
-            double reach = 2.7 + .4 * bite(i, 0);
-            parts[i].place(
-                active ? x - reach * Math.sin(a) : posX,
-                active ? posY + 1.52 - .45 * bite(i, 0) : posY,
-                active ? z + reach * Math.cos(a) : posZ,
-                active);
-            parts[i + 9].place(
-                active ? x - 1.35 * Math.sin(a) : posX,
-                active ? posY + .82 : posY,
-                active ? z + 1.35 * Math.cos(a) : posZ,
-                active);
+            if (i >= heads() || i == stump()) {
+                parts[i].active = parts[i + 9].active = parts[i + 18].active = false;
+                continue;
+            }
+            double side = offset(i) * .15, a = yaw + Math.toRadians(spread(i));
+            double x = posX + side * cos - 1.06 * sin, z = posZ + side * sin + 1.06 * cos;
+            double dx = -Math.sin(a), dz = Math.cos(a), strike = bite(i, 0);
+            // Cover the jaws, upper neck and base separately. All three wound the same head.
+            double reach = 2.7 + .4 * strike;
+            parts[i].bounds(x + reach * dx, posY + 2.18 - .45 * strike, z + reach * dz, .8, .65, .8);
+            parts[i + 9].bounds(x + .75 * dx, posY + 1.04, z + .75 * dz, .66, .72, .66);
+            parts[i + 18].bounds(x + 1.68 * dx, posY + 1.75 - .25 * strike, z + 1.68 * dz, .6, .7, .6);
         }
+        double x = posX + .74 * sin, z = posZ - .74 * cos;
         for (int i = 0; i < 5; i++) {
-            double d = 1.35 + i * .88;
-            parts[18 + i].place(posX + d * sin, posY, posZ - d * cos, true);
+            int n = i + 1;
+            yaw -= MathHelper.sin(ticksExisted * .075F - n * .75F) * .048F
+                + MathHelper.sin(limbSwing * .6F - n * .7F) * limbSwingAmount * .2F;
+            double dx = Math.sin(yaw) * .86, dz = -Math.cos(yaw) * .86;
+            parts[27 + i].bounds(x + dx * .5, posY + .32, z + dz * .5, .54, .42, .54);
+            x += dx;
+            z += dz;
         }
     }
 
@@ -255,7 +253,6 @@ public final class EntityHydra extends EntityMob implements IEntityMultiPart {
     public void onLivingUpdate() {
         super.onLivingUpdate();
         if (!worldObj.isRemote) recover();
-        placeParts();
         if (worldObj.isRemote) {
             for (int i = 0; i < heads(); i++) if (action[i] > 0) action[i]--;
             return;

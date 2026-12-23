@@ -34,7 +34,7 @@ import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.MyrmexItems;
 import industries.angelic.mobrewindiceandfire.entity.MyrmexHives.Hive;
 
-public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
+public abstract class EntityMyrmex extends EntityCreature implements IMerchant, HitPart.BoundedOwner, Nimble.Host {
 
     public enum Caste {
 
@@ -130,6 +130,9 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
     EntityMyrmex(World w, Caste caste) {
         super(w);
         this.caste = caste;
+        targets = CreatureParts.create(this);
+        wings = WingSpace.create(this);
+        airTravel = wings == null ? null : new AirTravel(this);
         flight = caste == Caste.ROYAL ? new RoyalFlight(this) : null;
         stepHeight = 1;
         experienceValue = 4 + caste.rank * 5;
@@ -190,7 +193,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
 
     public void summon(EntityPlayer p) {
         owner = p.getUniqueID();
-        dataWatcher.updateObject(22, (byte) 2);
+        dataWatcher.updateObject(22, (byte) (WingSpace.canFly(this) ? 2 : 0));
     }
 
     public void initialize(boolean jungle, Hive home, int stage) {
@@ -201,6 +204,27 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
         resize();
     }
 
+    private Nimble climbing;
+
+    @Override
+    public Nimble climbing() {
+        return climbing;
+    }
+
+    // Swap all three helpers together. The climbing navigator requires a live climber during AI updates.
+    private void updateClimbing() {
+        if (isChild() || flying() || caste == Caste.SWARMER) {
+            if (climbing != null) climbing.detach();
+            climbing = null;
+        } else if (climbing == null) climbing = Nimble.Host.attach(this, caste.speed);
+    }
+
+    @Override
+    public void func_145781_i(int id) {
+        super.func_145781_i(id);
+        if (id == 22 && caste != null) updateClimbing();
+    }
+
     private void resize() {
         if (lastStage == stage()) return;
         lastStage = stage();
@@ -208,6 +232,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
         double x = posX, y = posY, z = posZ;
         setSize(caste.width * size, caste.height * size);
         setPosition(x, y, z);
+        updateClimbing();
     }
 
     @Override
@@ -241,7 +266,8 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
 
     @Override
     protected void fall(float distance) {
-        if (caste != Caste.ROYAL && caste != Caste.SWARMER) super.fall(distance);
+        if (caste != Caste.ROYAL && caste != Caste.SWARMER && (climbing == null || climbing.fallDamage()))
+            super.fall(distance);
     }
 
     @Override
@@ -378,6 +404,11 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
         super.onLivingUpdate();
     }
 
+    // Nimble Spiders sets onGround on walls and ceilings, too.
+    boolean onFloor() {
+        return onGround && (climbing == null || climbing.onFloor());
+    }
+
     boolean sky() {
         return worldObj.canBlockSeeTheSky(
             MathHelper.floor_double(posX),
@@ -439,11 +470,12 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
             dataWatcher.updateObject(22, (byte) 0);
             return;
         }
-        if (founding && target == null && age % 60 == 0 && onGround && sky()) {
+        if (founding && target == null && age % 60 == 0 && onFloor() && sky()) {
             if (industries.angelic.mobrewindiceandfire.block.MyrmexNest.settle(this)) founding = false;
         }
-        boolean air = caste == Caste.SWARMER || caste == Caste.ROYAL && sky();
-        boolean hide = caste == Caste.SENTINEL && target == null && exposed == 0 && onGround && sky();
+        boolean air = (caste == Caste.SWARMER || caste == Caste.ROYAL && sky()) && WingSpace.canFly(this);
+        if (!air && flying()) motionY = Math.min(0, motionY);
+        boolean hide = caste == Caste.SENTINEL && target == null && exposed == 0 && onFloor() && sky();
         dataWatcher.updateObject(22, (byte) (air ? 2 : hide ? 1 : 0));
         if (hide) {
             getNavigator().clearPathEntity();
@@ -462,7 +494,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
             if (!air && ticksExisted % 5 == 0) getNavigator().tryMoveToEntityLiving(target, 1.15);
             getLookHelper().setLookPositionWithEntity(target, 30, 30);
         } else if (caste == Caste.QUEEN && hive != null) lay();
-        else if (caste == Caste.SOLDIER && ticksExisted % 40 == 0) guard();
+        else if (caste == Caste.SOLDIER && (ticksExisted + getEntityId()) % 40 == 0) guard();
         if (air && flight != null && target == null) flight.cruise();
         else if (air) fly(target == null ? leader : target);
     }
@@ -478,13 +510,21 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
     }
 
     private void guard() {
+        Worker nearest = null;
+        double best = Double.MAX_VALUE;
         for (Object o : worldObj.getEntitiesWithinAABB(Worker.class, boundingBox.expand(20, 8, 20))) {
             Worker worker = (Worker) o;
-            if (isOnSameTeam(worker) && worker.isEntityAlive() && getDistanceSqToEntity(worker) > 16) {
-                getNavigator().tryMoveToEntityLiving(worker, 1);
-                return;
+            if (!worker.isEntityAlive() || !isOnSameTeam(worker)) continue;
+            double distance = getDistanceSqToEntity(worker);
+            if (distance <= 16) return;
+            if (distance < best) {
+                nearest = worker;
+                best = distance;
             }
         }
+        // Escort the worker to within four blocks. An entity chase also searches for
+        // ceiling ambush routes in Nimble Spiders, even across an impassable wall.
+        if (nearest != null) getNavigator().tryMoveToXYZ(nearest.posX, nearest.boundingBox.minY, nearest.posZ, 1);
     }
 
     private void fly(EntityLivingBase target) {
@@ -507,20 +547,30 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
         }
         double dx = x - posX, dy = y - posY, dz = z - posZ,
             force = .06 / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        motionX += dx * force;
-        motionY += dy * force;
-        motionZ += dz * force;
+        airTravel.accelerate(dx * force, dy * force, dz * force);
         rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
     }
 
     @Override
+    protected float func_110146_f(float yaw, float distance) {
+        if (climbing != null && climbing.faceTravel()) return distance;
+        return super.func_110146_f(yaw, distance);
+    }
+
+    @Override
     public void moveEntityWithHeading(float side, float forward) {
+        if (!worldObj.isRemote && flying() && (airTravel == null || !WingSpace.canFly(this))) {
+            dataWatcher.updateObject(22, (byte) 0);
+            motionY = Math.min(0, motionY);
+        }
         if (!flying()) {
+            if (climbing != null && climbing.travel(side, forward)) return;
             super.moveEntityWithHeading(side, forward);
+            if (climbing != null) climbing.afterVanillaTravel();
             return;
         }
         if (!worldObj.isRemote) {
-            moveEntity(motionX, motionY, motionZ);
+            AirTravel.move(this);
             motionX *= .82;
             motionY *= .82;
             motionZ *= .82;
@@ -528,7 +578,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
     }
 
     private void lay() {
-        if (sky() || !hive.canLay() || ++eggTicks < Config.pregnantTicks) return;
+        if (climbing != null && !onFloor() || sky() || !hive.canLay() || ++eggTicks < Config.pregnantTicks) return;
         EntityMyrmexEgg egg = new EntityMyrmexEgg(worldObj);
         int roll = rand.nextInt(100);
         egg.initialize(roll < 50 ? 0 : roll < 75 ? 1 : roll < 90 ? 3 : 2, jungle(), hive, null);
@@ -666,5 +716,32 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant {
             owner = null;
         }
         if (n.hasKey("Offers")) offers = new MerchantRecipeList(n.getCompoundTag("Offers"));
+    }
+
+    final WingSpace wings;
+    final AirTravel airTravel;
+    private final CreatureParts targets;
+
+    @Override
+    public net.minecraft.util.AxisAlignedBB partBounds() {
+        return targets == null ? null : targets.bounds;
+    }
+
+    @Override
+    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
+        return targets == null ? null : targets.parts;
+    }
+
+    @Override
+    public void moveEntity(double dx, double dy, double dz) {
+        TerrainClearance.move(this, targets == null ? null : targets.clearance, dx, dy, dz, super::moveEntity);
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (climbing != null) climbing.sync();
+        if (wings != null) wings.update(this);
+        if (targets != null) targets.place(this);
     }
 }

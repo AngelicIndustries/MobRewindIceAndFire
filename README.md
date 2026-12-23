@@ -22,6 +22,7 @@ An unofficial backport of selected Ice and Fire creatures to Forge 1.7.10.
 * Dragon Scale, Tide Guardian and Troll Leather armor.
 
 See the [wiki](wiki/Home.md) for controls, food and world generation.
+[Content switches](wiki/Home.md#content-switches) let you disable mob families, structures, equipment and integrations.
 
 ## Dependencies
 

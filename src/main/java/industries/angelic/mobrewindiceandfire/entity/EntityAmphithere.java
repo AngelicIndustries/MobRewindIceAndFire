@@ -238,7 +238,11 @@ public final class EntityAmphithere extends Mount {
         EntityLivingBase owner = orders.mode == PetOrders.FOLLOW ? getOwner() : null;
         if (owner != null && getDistanceSqToEntity(owner) > 16 && !isChild()) {
             fly(true);
-            seek(owner.posX, owner.posY + 2, owner.posZ, .45);
+            if (airborne()) seek(owner.posX, owner.posY + 2, owner.posZ, .45);
+            else {
+                if (ticksExisted % 10 == 0) getNavigator().tryMoveToEntityLiving(owner, 1.2);
+                walk(side, forward);
+            }
             return;
         }
         if (!airborne() && !isChild()
@@ -250,7 +254,7 @@ public final class EntityAmphithere extends Mount {
             goalX = posX;
             goalZ = posZ;
             goalY = posY + 6;
-            motionY = .25;
+            if (airborne()) motionY = .25;
         }
         if (airborne()) {
             if (orders.home != null && owner == null) {

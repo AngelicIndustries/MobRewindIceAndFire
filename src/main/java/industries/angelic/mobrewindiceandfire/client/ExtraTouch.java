@@ -15,6 +15,7 @@ import industries.angelic.anextratouch.handlers.client.camera.DecoupledCameraHan
 import industries.angelic.anextratouch.handlers.client.camera.ScreenShakeManager;
 import industries.angelic.anextratouch.varinstances.configcaches.SoundShakeCache;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 import industries.angelic.mobrewindiceandfire.entity.Mount;
 
@@ -24,8 +25,8 @@ public final class ExtraTouch {
 
     public ExtraTouch(net.minecraft.client.settings.KeyBinding breath) {
         this.breath = breath;
-        MinecraftForge.EVENT_BUS.register(this);
-        FMLCommonHandler.instance()
+        if (Content.cameraShakes) MinecraftForge.EVENT_BUS.register(this);
+        if (Content.mountCamera) FMLCommonHandler.instance()
             .bus()
             .register(this);
     }
@@ -59,14 +60,26 @@ public final class ExtraTouch {
         if (!CommonProxy.ID.equals(id.getResourceDomain())) return;
         String path = id.getResourcePath();
         float trauma, radius, seconds;
-        if (path.startsWith("dragon.") && path.endsWith(".adult_roar")) {
-            trauma = .85F;
-            radius = 64;
-            seconds = 2.4F;
-        } else if (path.startsWith("dragon.") && path.endsWith(".teen_roar")) {
-            trauma = .48F;
-            radius = 36;
-            seconds = 1.6F;
+        if (path.startsWith("dragon.")) {
+            boolean adult = path.contains(".adult_");
+            boolean teen = path.contains(".teen_");
+            if (path.endsWith("_roar")) {
+                trauma = adult ? 1 : .62F;
+                radius = adult ? 104 : 64;
+                seconds = adult ? 2.8F : 1.8F;
+            } else if (path.endsWith("_die")) {
+                trauma = adult ? .8F : teen ? .5F : .18F;
+                radius = adult ? 88 : teen ? 48 : 16;
+                seconds = adult ? 2 : 1;
+            } else if (path.endsWith("_hurt")) {
+                trauma = adult ? .42F : teen ? .25F : .1F;
+                radius = adult ? 56 : teen ? 32 : 12;
+                seconds = .65F;
+            } else if (path.endsWith("_idle")) {
+                trauma = adult ? .32F : teen ? .18F : .07F;
+                radius = adult ? 48 : teen ? 24 : 10;
+                seconds = 1.1F;
+            } else return;
         } else if (path.equals("sea_serpent.roar")) {
             trauma = .7F;
             radius = 56;
