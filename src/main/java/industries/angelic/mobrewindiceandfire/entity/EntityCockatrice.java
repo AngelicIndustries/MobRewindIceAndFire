@@ -1,11 +1,11 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
+
 import net.minecraft.entity.EntityAgeable;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtTarget;
-import net.minecraft.entity.ai.EntityAIWander;
+import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.monster.EntityCreeper;
 import net.minecraft.entity.monster.EntityEnderman;
 import net.minecraft.entity.monster.EntityPigZombie;
@@ -18,11 +18,22 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.SitWhenOrderedToGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.Blindfold;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
@@ -30,16 +41,72 @@ import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityCockatrice extends Companion {
 
+    public static final Behavior<EntityCockatrice> BEHAVIOR = Behavior.builder(
+        Nodes.parallel(
+            "ai",
+            ModernGoals.<EntityCockatrice>targetSelector()
+                .add(1, "ownerHurtBy", p -> new TargetGoals.OwnerHurtBy<>(p, NavProfile.MODERN_WALKER))
+                .add(2, "ownerHurt", p -> new TargetGoals.OwnerHurt<>(p, NavProfile.MODERN_WALKER))
+                .add(3, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NavProfile.MODERN_WALKER, false))
+                .add(
+                    4,
+                    "players",
+                    p -> new MountGoals.Hunt<>(
+                        p,
+                        EntityPlayer.class,
+                        15,
+                        24,
+                        c -> c.hunts() && !c.isTamed(),
+                        e -> true))
+                .add(
+                    5,
+                    "monsters",
+                    p -> new MountGoals.Hunt<>(
+                        p,
+                        EntityLiving.class,
+                        15,
+                        16,
+                        c -> c.hunts() && c.isTamed(),
+                        EntityCockatrice::hostile))
+                .build(),
+            ModernGoals.<EntityCockatrice>goalSelector()
+                .add(1, "sit", p -> new SitWhenOrderedToGoal<>(p, NavProfile.MODERN_WALKER))
+                .add(2, "fight", FightGoal::new)
+                .add(3, "follow", p -> new ReturnGoal(p, 1.2, 9) {
+
+                    @Override
+                    protected Vec3 where() {
+                        EntityLivingBase owner = mob.orders.mode == PetOrders.FOLLOW ? mob.getOwner() : null;
+                        return owner == null ? null
+                            : Vec3.createVectorHelper(owner.posX, owner.boundingBox.minY, owner.posZ);
+                    }
+                })
+                .add(4, "patrol", p -> new ReturnGoal(p, 1, 144) {
+
+                    @Override
+                    protected Vec3 where() {
+                        ChunkCoordinates home = mob.orders.mode == PetOrders.PATROL ? mob.orders.home : null;
+                        return home == null ? null : Vec3.createVectorHelper(home.posX, home.posY, home.posZ);
+                    }
+                })
+                .add(5, "wander", p -> new RandomStrollGoal<>(p, NavProfile.MODERN_WALKER, .85))
+                .build(),
+            ModernGoals.controls(EntityCockatrice::isSitting)))
+        .walk(WalkProfile.NATURAL)
+        .build();
+
     private final PetOrders orders = new PetOrders(this, true);
-    private int meleeDelay, contact, friends;
+    private int contact, friends, nextCount;
     private String trainer = "";
 
     public EntityCockatrice(World world) {
         super(world, "cockatrice", 1.1F, 1, 2);
-        tasks.addTask(5, new EntityAIWander(this, .85));
-        targetTasks.addTask(1, new EntityAIOwnerHurtByTarget(this));
-        targetTasks.addTask(2, new EntityAIOwnerHurtTarget(this));
-        targetTasks.addTask(3, new EntityAIHurtByTarget(this, false));
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
     }
 
     @Override
@@ -80,27 +147,13 @@ public final class EntityCockatrice extends Companion {
         return super.interact(player);
     }
 
-    private boolean hostile(EntityLivingBase e) {
+    private static boolean hostile(EntityLivingBase e) {
         return e instanceof IMob
             && !(e instanceof EntityCreeper || e instanceof EntityPigZombie || e instanceof EntityEnderman);
     }
 
-    private void findTarget() {
-        if (isChild() || worldObj.difficultySetting == EnumDifficulty.PEACEFUL || ticksExisted % 15 != 0) return;
-        if (!isTamed()) {
-            EntityPlayer near = worldObj.getClosestVulnerablePlayerToEntity(this, 24);
-            if (near != null && canEntityBeSeen(near)) setAttackTarget(near);
-        } else {
-            double best = 256;
-            for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(16, 6, 16))) {
-                EntityLivingBase e = (EntityLivingBase) o;
-                double d = getDistanceSqToEntity(e);
-                if (d < best && hostile(e) && e.isEntityAlive() && canEntityBeSeen(e)) {
-                    best = d;
-                    setAttackTarget(e);
-                }
-            }
-        }
+    private boolean hunts() {
+        return !isSitting() && !isChild() && worldObj.difficultySetting != EnumDifficulty.PEACEFUL;
     }
 
     private static boolean looking(EntityLivingBase from, EntityLivingBase to) {
@@ -114,7 +167,8 @@ public final class EntityCockatrice extends Companion {
     }
 
     private void stare(EntityLivingBase victim) {
-        if (gazeTarget() != victim.getEntityId() || ticksExisted % 20 == 0) {
+        if (gazeTarget() != victim.getEntityId() || ticksExisted >= nextCount) {
+            nextCount = ticksExisted + 20;
             friends = 0;
             for (Object o : worldObj.getEntitiesWithinAABB(EntityCockatrice.class, boundingBox.expand(12, 8, 12))) {
                 if (o != this && ((EntityCockatrice) o).gazeTarget() == victim.getEntityId()) friends++;
@@ -145,51 +199,114 @@ public final class EntityCockatrice extends Companion {
 
     @Override
     protected void travel(float side, float forward) {
-        if (meleeDelay > 0) meleeDelay--;
-        if (isSitting() || isChild()) setAttackTarget(null);
-        else if (getAttackTarget() == null) findTarget();
-        EntityLivingBase enemy = getAttackTarget();
-        if (enemy != null && (!enemy.isEntityAlive() || enemy == getOwner()
-            || enemy instanceof EntityChicken
-            || enemy instanceof EntityCockatrice
-            || getDistanceSqToEntity(enemy) > 1024
-            || enemy instanceof EntityPlayer p
-                && (p.capabilities.disableDamage || worldObj.difficultySetting == EnumDifficulty.PEACEFUL))) {
-            setAttackTarget(null);
-            enemy = null;
+        walk(side, forward);
+    }
+
+    /** Stares down whoever looks back at it, and pecks who comes close or can't see. */
+    private static final class FightGoal extends ModernGoal<EntityCockatrice> {
+
+        private int nextHit;
+
+        FightGoal(String path) {
+            super(path, NavProfile.MODERN_WALKER);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
-        if (enemy != null) {
-            double dist = getDistanceSqToEntity(enemy);
-            boolean melee = dist < 16 || isPotionActive(Potion.blindness)
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase enemy = mob.getAttackTarget();
+            if (enemy == null) return false;
+            if (enemy.isEntityAlive() && !mob.isSitting()
+                && !mob.isChild()
+                && enemy != mob.getOwner()
+                && !(enemy instanceof EntityChicken || enemy instanceof EntityCockatrice)
+                && mob.getDistanceSqToEntity(enemy) <= 1024
+                && !(enemy instanceof EntityPlayer player && (player.capabilities.disableDamage
+                    || mob.worldObj.difficultySetting == EnumDifficulty.PEACEFUL)))
+                return true;
+            mob.setAttackTarget(null);
+            return false;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+            mob.lookAway();
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase enemy = mob.getAttackTarget();
+            if (enemy == null) return;
+            lookControl().setLookAt(enemy, 30, 30);
+            double dist = mob.getDistanceSqToEntity(enemy);
+            boolean melee = dist < 16 || mob.isPotionActive(Potion.blindness)
                 || enemy.isPotionActive(Potion.blindness)
                 || Blindfold.wornBy(enemy);
-            boolean visible = canEntityBeSeen(enemy);
-            faceEntity(enemy, 30, 30);
-            rotationYawHead = rotationYaw;
-            if (!melee && visible && dist <= 24 * 24 && looking(this, enemy) && looking(enemy, this)) {
-                getNavigator().clearPathEntity();
-                stare(enemy);
-                walk(0, 0);
-                return;
+            boolean visible = mob.canEntityBeSeen(enemy);
+            if (!melee && visible && dist <= 24 * 24 && looking(enemy, mob)) {
+                navigation().stop();
+                moveControl().face(
+                    (float) Math.toDegrees(Math.atan2(mob.posX - enemy.posX, enemy.posZ - mob.posZ)),
+                    mob.rotationPitch);
+                if (looking(mob, enemy)) {
+                    mob.stare(enemy);
+                    return;
+                }
+            } else navigation().moveTo(enemy, 1.15);
+            mob.lookAway();
+            if (melee && visible && dist < 3 && mob.ticksExisted >= nextHit) {
+                mob.swingItem();
+                enemy.attackEntityFrom(DamageSource.causeMobDamage(mob), 5);
+                nextHit = mob.ticksExisted + 20;
             }
-            if (melee && visible && dist < 3 && meleeDelay == 0) {
-                swingItem();
-                enemy.attackEntityFrom(DamageSource.causeMobDamage(this), 5);
-                meleeDelay = 20;
-            }
-            if (ticksExisted % 10 == 0) getNavigator().tryMoveToEntityLiving(enemy, 1.15);
-        } else if (isSitting()) {
-            getNavigator().clearPathEntity();
-            side = forward = 0;
-        } else if (ticksExisted % 10 == 0) {
-            if (orders.mode == PetOrders.FOLLOW && getOwner() != null && getDistanceSqToEntity(getOwner()) > 9)
-                getNavigator().tryMoveToEntityLiving(getOwner(), 1.2);
-            if (orders.mode == PetOrders.PATROL && orders.home != null
-                && getDistanceSq(orders.home.posX, orders.home.posY, orders.home.posZ) > 144)
-                getNavigator().tryMoveToXYZ(orders.home.posX, orders.home.posY, orders.home.posZ, 1);
         }
+    }
+
+    private void lookAway() {
         if (gazeTarget() != -1) dataWatcher.updateObject(21, -1);
-        walk(side, forward);
+    }
+
+    /** Walks back to a place it strayed from. */
+    private abstract static class ReturnGoal extends ModernGoal<EntityCockatrice> {
+
+        private final double speed, away;
+
+        ReturnGoal(String path, double speed, double away) {
+            super(path, NavProfile.MODERN_WALKER);
+            this.speed = speed;
+            this.away = away;
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        protected abstract Vec3 where();
+
+        @Override
+        public boolean canUse() {
+            Vec3 at = where();
+            return at != null && mob.getDistanceSq(at.xCoord, at.yCoord, at.zCoord) > away;
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            Vec3 at = where();
+            if (at != null) navigation().moveTo(at.xCoord, at.yCoord, at.zCoord, speed);
+        }
     }
 
     @Override

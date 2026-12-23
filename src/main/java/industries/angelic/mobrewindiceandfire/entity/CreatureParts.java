@@ -107,7 +107,8 @@ final class CreatureParts {
 
     void place(net.minecraft.entity.EntityLiving mob) {
         if (clearance != null) clearance.turn(mob);
-        if (rest.kept(mob, 0) && (mob instanceof EntityTrollStatue || RestPose.skips(mob))) return;
+        boolean resting = rest.kept(mob, 0);
+        if (bounds != null && (resting && mob instanceof EntityTrollStatue || RestPose.skips(mob, resting))) return;
         project(mob);
         // One union per pose lets unrelated movement queries skip the entire rig.
         if (bounds == null) bounds = parts[0].boundingBox.copy();

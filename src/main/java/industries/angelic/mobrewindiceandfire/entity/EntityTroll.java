@@ -4,12 +4,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIAttackOnCollide;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
-import net.minecraft.entity.ai.EntityAIRestrictSun;
-import net.minecraft.entity.ai.EntityAISwimming;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
@@ -25,6 +19,15 @@ import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.BiomeDictionary;
 
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.MeleeAttackGoal;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Content;
@@ -35,6 +38,34 @@ public final class EntityTroll extends EntityMob implements HitPart.BoundedOwner
     public static final String[] TYPES = { "forest", "frost", "mountain" };
     public static final String[] WEAPONS = { "axe", "column", "column_forest", "column_frost", "hammer", "trunk",
         "trunk_frost" };
+    /** By day it keeps out of the sun, which turns it to stone. */
+    private static final NavProfile NAV = NavProfile.MODERN_WALKER
+        .whenever((EntityTroll troll) -> troll.worldObj.isDaytime(), NavProfile.MODERN_WALKER.avoidingSun(true));
+
+    public static final Behavior<EntityTroll> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityTroll>targetSelector()
+                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .add(
+                        2,
+                        "villagers",
+                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityVillager.class, 15, false, e -> true))
+                    .add(
+                        2,
+                        "players",
+                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityPlayer.class, 10, false, e -> true))
+                    .build(),
+                ModernGoals.<EntityTroll>goalSelector()
+                    .add(1, "float", p -> new FloatGoal<>(p, NAV))
+                    .add(3, "attack", p -> new MeleeAttackGoal<>(p, NAV, 1, true))
+                    .add(4, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
+                    .build(),
+                ModernGoals.controls()))
+        .walk(WalkProfile.NATURAL)
+        .build();
+
     private static final int[][] CHOICES = { { 5, 2, 0, 4 }, { 3, 6, 0, 4 }, { 1, 0, 4 } };
     private EntityLivingBase striking;
     private int windup;
@@ -47,13 +78,6 @@ public final class EntityTroll extends EntityMob implements HitPart.BoundedOwner
         setSize(1.2F, 3.5F);
         stepHeight = 1;
         experienceValue = 15;
-        tasks.addTask(1, new EntityAISwimming(this));
-        tasks.addTask(2, new EntityAIRestrictSun(this));
-        tasks.addTask(3, new EntityAIAttackOnCollide(this, 1, true));
-        tasks.addTask(4, new EntityAIWander(this, .8));
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
-        targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityVillager.class, 15, false));
-        targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 10, false));
     }
 
     @Override

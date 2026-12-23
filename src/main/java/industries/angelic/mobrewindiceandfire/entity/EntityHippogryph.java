@@ -3,10 +3,7 @@ package industries.angelic.mobrewindiceandfire.entity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtTarget;
-import net.minecraft.entity.ai.EntityAIWander;
+import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntityTameable;
@@ -20,20 +17,71 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.GryphEgg;
 
 public final class EntityHippogryph extends Mount {
 
-    private int feedings, flightTicks, attackDelay, chewTicks;
+    public static final Behavior<EntityHippogryph> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityHippogryph>targetSelector()
+                    .add(1, "ownerHurtBy", p -> new TargetGoals.OwnerHurtBy<>(p, NAV))
+                    .add(2, "ownerHurt", p -> new TargetGoals.OwnerHurt<>(p, NAV))
+                    .add(3, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .add(
+                        4,
+                        "players",
+                        p -> new MountGoals.Hunt<>(p, EntityPlayer.class, 350, 18, EntityHippogryph::hunts, e -> true))
+                    .add(
+                        5,
+                        "animals",
+                        p -> new MountGoals.Hunt<>(
+                            p,
+                            EntityAnimal.class,
+                            20,
+                            12,
+                            EntityHippogryph::hunts,
+                            e -> !(e instanceof EntityTameable) && e.width <= 1.7F))
+                    .build(),
+                ModernGoals.<EntityHippogryph>goalSelector()
+                    .add(0, "float", p -> new FloatGoal<>(p, NAV))
+                    .add(1, "stay", MountGoals.Stay::new)
+                    .add(2, "court", MountGoals.Court::new)
+                    .add(3, "treat", TreatGoal::new)
+                    .add(4, "attack", AttackGoal::new)
+                    .add(
+                        5,
+                        "fly",
+                        p -> new MountGoals.IdleFlight<>(p, 450, 140, 180, .24, h -> !h.isInWater() && h.openSky()))
+                    .add(6, "home", p -> new HomeGoal<>(p, NAV))
+                    .add(7, "wander", p -> new RandomStrollGoal<>(p, NAV, 1))
+                    .build(),
+                ModernGoals.controls(h -> h.rider() != null, .2)))
+        .walk(WalkProfile.NATURAL)
+        .motor(SwitchMotor.flying(Mount::airborne, FLIGHT))
+        .rotationOwnedByMobWhile(Mount::carried)
+        .build();
+
+    private int feedings;
 
     public EntityHippogryph(World world) {
         super(world, "hippogryph", 1.7F, 1.6F, 8);
-        getNavigator().setCanSwim(true);
-        tasks.addTask(6, new EntityAIWander(this, 1));
-        targetTasks.addTask(1, new EntityAIOwnerHurtByTarget(this));
-        targetTasks.addTask(2, new EntityAIOwnerHurtTarget(this));
-        targetTasks.addTask(3, new EntityAIHurtByTarget(this, false));
+    }
+
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
     }
 
     @Override
@@ -140,25 +188,15 @@ public final class EntityHippogryph extends Mount {
         return victim.attackEntityFrom(DamageSource.causeMobDamage(this), 5);
     }
 
-    private void hunt() {
-        if (isTamed() || isChild() || getAttackTarget() != null || isInLove()) return;
-        if (rand.nextInt(350) == 0) {
-            EntityPlayer p = worldObj.getClosestVulnerablePlayerToEntity(this, 18);
-            if (p != null && canEntityBeSeen(p)) {
-                setAttackTarget(p);
-                return;
-            }
-        }
-        if (rand.nextInt(20) != 0) return;
-        for (Object e : worldObj.getEntitiesWithinAABB(EntityAnimal.class, boundingBox.expand(12, 5, 12))) {
-            EntityAnimal prey = (EntityAnimal) e;
-            if (!(prey instanceof EntityTameable) && prey.width <= width
-                && prey.isEntityAlive()
-                && canEntityBeSeen(prey)) {
-                setAttackTarget(prey);
-                return;
-            }
-        }
+    private boolean hunts() {
+        return !isTamed() && !isChild() && !isInLove();
+    }
+
+    private boolean openSky() {
+        return worldObj.canBlockSeeTheSky(
+            MathHelper.floor_double(posX),
+            MathHelper.floor_double(posY + height),
+            MathHelper.floor_double(posZ));
     }
 
     @Override
@@ -180,151 +218,12 @@ public final class EntityHippogryph extends Mount {
         }
     }
 
-    private int bypassId, approachUntil, crossUntil;
-    private double launchX, launchZ;
-    private double crossingY, landX, landZ;
-    private int nextSurvey;
-
-    // A ground path only accounts for the torso. Survey the approach before
-    // walking the beak under a branch where there is no room to unfold.
-    private double crossingHeight(Entity target) {
-        double dx = target.posX - posX, dz = target.posZ - posZ;
-        double length = Math.hypot(dx, dz);
-        if (length < 2 || length > 32) return posY;
-        int x0 = MathHelper.floor_double(Math.min(posX, target.posX)) - 9;
-        int z0 = MathHelper.floor_double(Math.min(posZ, target.posZ)) - 9;
-        int x1 = MathHelper.floor_double(Math.max(posX, target.posX)) + 9;
-        int z1 = MathHelper.floor_double(Math.max(posZ, target.posZ)) + 9;
-        if (!worldObj.checkChunksExist(x0, 0, z0, x1, 255, z1)) return posY;
-        boolean blocked = false;
-        double top = posY;
-        double rx = 1 + 2.1 * Math.abs(dz / length), rz = 1 + 2.1 * Math.abs(dx / length);
-        int steps = (int) Math.ceil(length);
-        for (int i = 1; i <= steps; i++) {
-            double x = posX + dx * i / steps, z = posZ + dz * i / steps;
-
-            AxisAlignedBB column = AxisAlignedBB.getBoundingBox(x - rx, posY + .1, z - rz, x + rx, posY + 8, z + rz);
-            for (AxisAlignedBB hit : worldObj.func_147461_a(column)) {
-                if (hit.minY < posY + height + 1 && hit.maxY > posY + stepHeight
-                    && hit.minX < x + width * .5
-                    && hit.maxX > x - width * .5
-                    && hit.minZ < z + width * .5
-                    && hit.maxZ > z - width * .5) blocked = true;
-                top = Math.max(top, hit.maxY);
-            }
-        }
-        if (!blocked || top > posY + 7) return posY;
-        if (!landing(target, top + 1, dx / length, dz / length)) return posY;
-        // Leave room for the neck and for both open wings throughout the climb.
-        double x = dx / length, z = dz / length, rise = top + 1 - posY;
-        for (double back = 0; back <= 4; back += .5) {
-            double bx = -back * x, bz = -back * z;
-            if (!worldObj.func_147461_a(boundingBox.addCoord(bx, 0, bz))
-                .isEmpty()) break;
-            AxisAlignedBB lift = boundingBox.getOffsetBoundingBox(bx, 0, bz)
-                .expand(1.1 * Math.abs(x) + 2.3 * Math.abs(z), 0, 1.1 * Math.abs(z) + 2.3 * Math.abs(x))
-                .addCoord(x * .6, rise + .75, z * .6);
-            lift.minY += .1;
-            if (worldObj.func_147461_a(lift)
-                .isEmpty()) {
-                launchX = posX + bx;
-                launchZ = posZ + bz;
-                return top + 1.5;
-            }
-        }
-        return posY;
-    }
-
-    // A target under a canopy needs a landing beside it. Check the approach
-    // first so a blocked descent does not leave us hovering over the leaves.
-    private boolean landing(Entity target, double top, double x, double z) {
-        for (int distance = 0; distance <= 5; distance++) {
-            for (int i = 0; i < (distance == 0 ? 1 : 8); i++) {
-                double angle = Math.toRadians(45 * i);
-                double dx = distance * Math.cos(angle), dz = distance * Math.sin(angle);
-                double px = target.posX + x * dx - z * dz, pz = target.posZ + z * dx + x * dz;
-
-                AxisAlignedBB descent = AxisAlignedBB
-                    .getBoundingBox(px - 1.55, target.posY + .2, pz - 1.55, px + 1.55, top + height, pz + 1.55);
-                if (worldObj.func_147461_a(descent)
-                    .isEmpty()) {
-                    landX = px;
-                    landZ = pz;
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void pursue(Entity target, double speed) {
-        if (bypassId != target.getEntityId()) approachUntil = 0;
-        if (!airborne() && !isChild() && ticksExisted >= nextSurvey && (onGround || isInWater())) {
-            nextSurvey = ticksExisted + 16;
-            double y = crossingHeight(target);
-            if (y > posY) {
-                bypassId = target.getEntityId();
-                crossingY = y;
-                approachUntil = ticksExisted + 30;
-                nextSurvey = approachUntil + 30;
-            }
-        }
-        if (!airborne() && ticksExisted < approachUntil) {
-            getNavigator().clearPathEntity();
-            double dx = launchX - posX, dz = launchZ - posZ;
-            float facing = (float) Math.toDegrees(Math.atan2(posX - target.posX, target.posZ - posZ));
-            float turn = MathHelper.wrapAngleTo180_float(facing - rotationYaw);
-            if (Math.hypot(dx, dz) > .17 || Math.abs(turn) > 5) {
-                rotationYaw += MathHelper.clamp_float(turn, -30, 30);
-                rotationYawHead = renderYawOffset = rotationYaw;
-                setAIMoveSpeed(.29F);
-                double a = Math.toRadians(rotationYaw);
-                double push = Math.min(.29, Math.hypot(dx, dz)) / Math.max(.01, Math.hypot(dx, dz));
-                walk(
-                    (float) ((dx * Math.cos(a) + dz * Math.sin(a)) * push),
-                    (float) ((dz * Math.cos(a) - dx * Math.sin(a)) * push));
-                return;
-            }
-            fly(true);
-            if (!airborne()) bypassId = 0;
-            else {
-                motionX = motionZ = 0;
-                crossUntil = ticksExisted + 120;
-            }
-            approachUntil = 0;
-        }
-        if (airborne()) {
-            if (bypassId == target.getEntityId() && ticksExisted < crossUntil
-                && Math.hypot(target.posX - landX, target.posZ - landZ) < 7) {
-                if (Math.hypot(landX - posX, landZ - posZ) < 1.3 && posY > target.posY) {
-                    fly(false);
-                    bypassId = 0;
-                    nextSurvey = ticksExisted + 60;
-                    motionX *= .5;
-                    motionZ *= .5;
-                    walk(0, 0);
-                } else if (posY < crossingY - .6) seek(posX, crossingY, posZ, speed);
-                else seek(landX, crossingY, landZ, speed);
-            } else {
-                bypassId = 0;
-                seek(target.posX, target.posY + .2, target.posZ, speed);
-            }
-        } else {
-            // Climb out of shallow water at a bank without bobbing along the whole path.
-            if (isInWater() && isCollidedHorizontally) motionY = Math.max(.12, motionY);
-            if (ticksExisted % 8 == 0) getNavigator().tryMoveToXYZ(target.posX, target.posY, target.posZ, 1.15);
-            walk(moveStrafing, moveForward);
-        }
-    }
-
     @Override
     protected void travel(float side, float forward) {
-        if (attackDelay > 0) attackDelay--;
-        if (chewTicks > 0) chewTicks--;
-        if (onGround && motionY <= 0) fly(false);
         EntityPlayer p = rider();
         if (p != null) {
             if (climb() > 0) fly(true);
+            else touchDown();
             if (airborne()) {
                 steer(p, .57);
                 return;
@@ -334,69 +233,216 @@ public final class EntityHippogryph extends Mount {
             walk(p.moveStrafing * .5F, p.moveForward);
             return;
         }
-        if (isSitting()) {
-            getNavigator().clearPathEntity();
-            setAttackTarget(null);
-            fly(false);
-            walk(0, 0);
-            return;
-        }
-        if (courting()) return;
-        EntityItem treat = food();
-        if (treat != null) {
-            setAttackTarget(null);
-            if (getDistanceSqToEntity(treat) <= 4) {
-                // Hold the food goal between bites so a wander path or random takeoff cannot interrupt a stack.
-                getNavigator().clearPathEntity();
-                if (chewTicks == 0) {
-                    feed(eat(treat, true));
-                    chewTicks = 10;
+        touchDown();
+        cruise(side, forward);
+    }
+
+    /** Goes after something on foot, and over what stands in the way where its wings have room. */
+    private abstract static class PursueGoal extends MountGoals.MountGoal<EntityHippogryph> {
+
+        private int bypassId, approachUntil, crossUntil;
+        private double launchX, launchZ;
+        private double crossingY, landX, landZ;
+        private int nextSurvey;
+
+        // A ground path only accounts for the torso. Survey the approach before
+        // walking the beak under a branch where there is no room to unfold.
+        private double crossingHeight(Entity target) {
+            double dx = target.posX - mob.posX, dz = target.posZ - mob.posZ;
+            double length = Math.hypot(dx, dz);
+            if (length < 2 || length > 32) return mob.posY;
+            int x0 = MathHelper.floor_double(Math.min(mob.posX, target.posX)) - 9;
+            int z0 = MathHelper.floor_double(Math.min(mob.posZ, target.posZ)) - 9;
+            int x1 = MathHelper.floor_double(Math.max(mob.posX, target.posX)) + 9;
+            int z1 = MathHelper.floor_double(Math.max(mob.posZ, target.posZ)) + 9;
+            if (!mob.worldObj.checkChunksExist(x0, 0, z0, x1, 255, z1)) return mob.posY;
+            boolean blocked = false;
+            double top = mob.posY;
+            double rx = 1 + 2.1 * Math.abs(dz / length), rz = 1 + 2.1 * Math.abs(dx / length);
+            int steps = (int) Math.ceil(length);
+            for (int i = 1; i <= steps; i++) {
+                double x = mob.posX + dx * i / steps, z = mob.posZ + dz * i / steps;
+
+                AxisAlignedBB column = AxisAlignedBB
+                    .getBoundingBox(x - rx, mob.posY + .1, z - rz, x + rx, mob.posY + 8, z + rz);
+                for (AxisAlignedBB hit : mob.worldObj.func_147461_a(column)) {
+                    if (hit.minY < mob.posY + mob.height + 1 && hit.maxY > mob.posY + mob.stepHeight
+                        && hit.minX < x + mob.width * .5
+                        && hit.maxX > x - mob.width * .5
+                        && hit.minZ < z + mob.width * .5
+                        && hit.maxZ > z - mob.width * .5) blocked = true;
+                    top = Math.max(top, hit.maxY);
                 }
-                walk(0, 0);
-            } else pursue(treat, .3);
-            return;
-        }
-        hunt();
-        EntityLivingBase prey = getAttackTarget();
-        if (prey != null) {
-            double d = getDistanceSqToEntity(prey);
-            if (!prey.isEntityAlive() || prey == getOwner()
-                || d > 1024
-                || prey instanceof EntityPlayer && ((EntityPlayer) prey).capabilities.disableDamage)
-                setAttackTarget(null);
-            else {
-                if (d < 5 && attackDelay == 0 && canEntityBeSeen(prey)) {
-                    attackEntityAsMob(prey);
-                    attackDelay = 20;
+            }
+            if (!blocked || top > mob.posY + 7) return mob.posY;
+            if (!landing(target, top + 1, dx / length, dz / length)) return mob.posY;
+            // Leave room for the neck and for both open wings throughout the climb.
+            double x = dx / length, z = dz / length, rise = top + 1 - mob.posY;
+            for (double back = 0; back <= 4; back += .5) {
+                double bx = -back * x, bz = -back * z;
+                if (!mob.worldObj.func_147461_a(mob.boundingBox.addCoord(bx, 0, bz))
+                    .isEmpty()) break;
+                AxisAlignedBB lift = mob.boundingBox.getOffsetBoundingBox(bx, 0, bz)
+                    .expand(1.1 * Math.abs(x) + 2.3 * Math.abs(z), 0, 1.1 * Math.abs(z) + 2.3 * Math.abs(x))
+                    .addCoord(x * .6, rise + .75, z * .6);
+                lift.minY += .1;
+                if (mob.worldObj.func_147461_a(lift)
+                    .isEmpty()) {
+                    launchX = mob.posX + bx;
+                    launchZ = mob.posZ + bz;
+                    return top + 1.5;
                 }
-                if (prey.posY > posY + 2 && !isChild()) fly(true);
-                pursue(prey, .38);
+            }
+            return mob.posY;
+        }
+
+        // A target under a canopy needs a landing beside it. Check the approach
+        // first so a blocked descent does not leave us hovering over the leaves.
+        private boolean landing(Entity target, double top, double x, double z) {
+            for (int distance = 0; distance <= 5; distance++) {
+                for (int i = 0; i < (distance == 0 ? 1 : 8); i++) {
+                    double angle = Math.toRadians(45 * i);
+                    double dx = distance * Math.cos(angle), dz = distance * Math.sin(angle);
+                    double px = target.posX + x * dx - z * dz, pz = target.posZ + z * dx + x * dz;
+
+                    AxisAlignedBB descent = AxisAlignedBB
+                        .getBoundingBox(px - 1.55, target.posY + .2, pz - 1.55, px + 1.55, top + mob.height, pz + 1.55);
+                    if (mob.worldObj.func_147461_a(descent)
+                        .isEmpty()) {
+                        landX = px;
+                        landZ = pz;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        PursueGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public void start() {
+            approachUntil = crossUntil = 0;
+        }
+
+        protected final void pursue(Entity target, double speed) {
+            if (bypassId != target.getEntityId()) approachUntil = 0;
+            int now = mob.ticksExisted;
+            if (!mob.airborne() && !mob.isChild() && now >= nextSurvey && (mob.onGround || mob.isInWater())) {
+                nextSurvey = now + 16;
+                double y = crossingHeight(target);
+                if (y > mob.posY) {
+                    bypassId = target.getEntityId();
+                    crossingY = y;
+                    approachUntil = now + 30;
+                    nextSurvey = approachUntil + 30;
+                }
+            }
+            if (!mob.airborne() && now < approachUntil && !lineUp(target)) return;
+            if (!mob.airborne()) {
+                navigation().moveTo(target, 1.15);
                 return;
             }
+            if (bypassId != target.getEntityId() || now >= crossUntil
+                || Math.hypot(target.posX - landX, target.posZ - landZ) >= 7) {
+                bypassId = 0;
+                go(target.posX, target.posY + .2, target.posZ, speed);
+            } else if (Math.hypot(landX - mob.posX, landZ - mob.posZ) < 1.3 && mob.posY > target.posY) {
+                mob.fly(false);
+                bypassId = 0;
+                nextSurvey = now + 60;
+                moveControl().launch(mob.motionX * .5, mob.motionY, mob.motionZ * .5);
+            } else if (mob.posY < crossingY - .6) go(mob.posX, crossingY, mob.posZ, speed);
+            else go(landX, crossingY, landZ, speed);
         }
-        if (!isChild() && onGround
-            && rand.nextInt(450) == 0
-            && worldObj.canBlockSeeTheSky(
-                MathHelper.floor_double(posX),
-                MathHelper.floor_double(posY + height),
-                MathHelper.floor_double(posZ))) {
-            fly(true);
-            goalTime = 24;
-            goalX = posX;
-            goalY = posY + 6;
-            goalZ = posZ;
-            flightTicks = 140 + rand.nextInt(180);
-        }
-        if (airborne()) {
-            if (--flightTicks > 0 && !isInWater()) wander(.24, false);
-            else glide(0, -.18, 0, .3);
-        } else {
-            if (isInWater()) motionY = .12;
-            if (hasHome() && !isWithinHomeDistanceCurrentPosition() && ticksExisted % 20 == 0) {
-                net.minecraft.util.ChunkCoordinates h = getHomePosition();
-                getNavigator().tryMoveToXYZ(h.posX, h.posY, h.posZ, 1);
+
+        /** Backs onto the spot it can rise from, facing its target, and takes off; true once that is over. */
+        private boolean lineUp(Entity target) {
+            navigation().stop();
+            double dx = launchX - mob.posX, dz = launchZ - mob.posZ, away = Math.hypot(dx, dz);
+            float facing = (float) Math.toDegrees(Math.atan2(mob.posX - target.posX, target.posZ - mob.posZ));
+            float turn = MathHelper.wrapAngleTo180_float(facing - mob.rotationYaw);
+            if (away > .17 || Math.abs(turn) > 5) {
+                double a = Math.toRadians(facing), push = Math.min(1, away * 3) / Math.max(.01, away);
+                moveControl().strafe(
+                    (float) ((dz * Math.cos(a) - dx * Math.sin(a)) * push),
+                    (float) ((dx * Math.cos(a) + dz * Math.sin(a)) * push),
+                    target);
+                return false;
             }
-            walk(side, forward);
+            mob.fly(true);
+            if (mob.airborne()) crossUntil = mob.ticksExisted + 120;
+            else bypassId = 0;
+            approachUntil = 0;
+            return true;
+        }
+    }
+
+    /** Eats what it is thrown, a bite at a time, and minds nothing else meanwhile. */
+    private static final class TreatGoal extends PursueGoal {
+
+        private int nextBite;
+
+        TreatGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return !mob.isTamed() && mob.food() != null;
+        }
+
+        @Override
+        public void tick() {
+            EntityItem treat = mob.food();
+            if (treat == null) return;
+            mob.setAttackTarget(null);
+            if (mob.getDistanceSqToEntity(treat) > 4) {
+                pursue(treat, .3);
+                return;
+            }
+            halt();
+            if (mob.ticksExisted < nextBite) return;
+            nextBite = mob.ticksExisted + 10;
+            mob.feed(mob.eat(treat, true));
+        }
+    }
+
+    private static final class AttackGoal extends PursueGoal {
+
+        private int nextHit;
+
+        AttackGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase prey = mob.getAttackTarget();
+            return prey != null && prey.isEntityAlive()
+                && prey != mob.getOwner()
+                && mob.getDistanceSqToEntity(prey) <= 1024
+                && !(prey instanceof EntityPlayer player && player.capabilities.disableDamage);
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase prey = mob.getAttackTarget();
+            if (prey == null) return;
+            lookControl().setLookAt(prey, 30, 30);
+            if (mob.getDistanceSqToEntity(prey) < 5 && mob.ticksExisted >= nextHit && mob.canEntityBeSeen(prey)) {
+                mob.attackEntityAsMob(prey);
+                nextHit = mob.ticksExisted + 20;
+            }
+            if (prey.posY > mob.posY + 2 && !mob.isChild()) mob.fly(true);
+            pursue(prey, .38);
         }
     }
 

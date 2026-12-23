@@ -1,14 +1,22 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
+
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 
 public final class EntityDreadLich extends EntityDread {
+
+    public static final Behavior<EntityDreadLich> BEHAVIOR = behavior(CastGoal::new);
 
     private int summonDelay, shotDelay;
 
@@ -60,27 +68,51 @@ public final class EntityDreadLich extends EntityDread {
     }
 
     @Override
-    protected void updateAITasks() {
-        super.updateAITasks();
+    public void onLivingUpdate() {
         if (summonDelay > 0) summonDelay--;
         if (shotDelay > 0) shotDelay--;
-        EntityLivingBase e = getAttackTarget();
-        if (e == null || !e.isEntityAlive() || allied(e)) return;
-        getLookHelper().setLookPositionWithEntity(e, 30, 30);
-        if (!canEntityBeSeen(e) || getDistanceSqToEntity(e) > 400) {
-            if (ticksExisted % 10 == 0) getNavigator().tryMoveToEntityLiving(e, 1);
-            return;
+        super.onLivingUpdate();
+    }
+
+    /** Stands where it can see its enemy and sends skulls and minions at it. */
+    private static final class CastGoal extends ModernGoal<EntityDreadLich> {
+
+        CastGoal(String path) {
+            super(path, NavProfile.MODERN_WALKER);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
-        getNavigator().clearPathEntity();
-        if (summonDelay == 0) {
-            summonDelay = 100;
-            if (minions() < 5 && summon()) return;
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase enemy = mob.getAttackTarget();
+            return enemy != null && enemy.isEntityAlive();
         }
-        if (shotDelay == 0) {
-            shotDelay = 100;
-            worldObj.spawnEntityInWorld(new EntityDreadSkull(worldObj, this, e));
-            swingItem();
-            playSound("mob.wither.shoot", .45F, 1.3F);
+
+        @Override
+        public void stop() {
+            navigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase enemy = mob.getAttackTarget();
+            if (enemy == null) return;
+            lookControl().setLookAt(enemy, 30, 30);
+            if (!mob.canEntityBeSeen(enemy) || mob.getDistanceSqToEntity(enemy) > 400) {
+                navigation().moveTo(enemy, 1);
+                return;
+            }
+            navigation().stop();
+            if (mob.summonDelay == 0) {
+                mob.summonDelay = 100;
+                if (mob.minions() < 5 && mob.summon()) return;
+            }
+            if (mob.shotDelay == 0) {
+                mob.shotDelay = 100;
+                mob.worldObj.spawnEntityInWorld(new EntityDreadSkull(mob.worldObj, mob, enemy));
+                mob.swingItem();
+                mob.playSound("mob.wither.shoot", .45F, 1.3F);
+            }
         }
     }
 

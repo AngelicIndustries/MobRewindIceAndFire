@@ -1,6 +1,8 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
 import java.util.UUID;
+import java.util.function.Function;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
@@ -28,6 +30,18 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.LookGoals;
+import industries.angelic.behavioral.compat.modern.goal.MeleeAttackGoal;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
@@ -60,6 +74,128 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         }
     }
 
+    private static final NavProfile NAV = NavProfile.MODERN_WALKER;
+
+    /** The dread's common goals, with how each kind fights. */
+    static <E extends EntityDread> Behavior<E> behavior(Function<String, ? extends ModernGoal<E>> fight) {
+        return Behavior.<E>builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<E>targetSelector()
+                    .add(0, "orders", OrdersGoal::new)
+                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .add(
+                        2,
+                        "players",
+                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityPlayer.class, 10, true, e -> true))
+                    .add(
+                        3,
+                        "living",
+                        p -> new TargetGoals.NearestAttackable<E, EntityLiving>(
+                            p,
+                            NAV,
+                            EntityLiving.class,
+                            20,
+                            true,
+                            e -> true) {
+
+                            @Override
+                            protected boolean canAttack(EntityLivingBase prey) {
+                                return mob.hunts(prey) && super.canAttack(prey);
+                            }
+                        })
+                    .build(),
+                ModernGoals.<E>goalSelector()
+                    .add(1, "float", p -> new FloatGoal<>(p, NAV))
+                    .add(2, "fight", fight)
+                    .add(4, "follow", FollowLeaderGoal::new)
+                    .add(5, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
+                    .add(6, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
+                    .build(),
+                ModernGoals.controls(mob -> mob.ridingEntity != null)))
+            .walk(WalkProfile.NATURAL)
+            .rotationOwnedByMobWhile(mob -> mob.ridingEntity != null)
+            .build();
+    }
+
+    /** Thralls, ghouls and beasts. */
+    public static final Behavior<EntityDread> MELEE = behavior(p -> new MeleeAttackGoal<>(p, NAV, 1, true));
+
+    boolean hunts(EntityLivingBase e) {
+        return !allied(e) && !(e instanceof EntityTrollStatue) && !(kind == Kind.KNIGHT && e instanceof EntityHorse);
+    }
+
+    /** Goes for whatever its lich goes for. */
+    private static final class OrdersGoal<E extends EntityDread> extends ModernGoal<E> {
+
+        private EntityLivingBase enemy;
+        private int next;
+
+        OrdersGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.TARGET));
+        }
+
+        private EntityLivingBase order() {
+            EntityDreadLich lich = mob.commander();
+            EntityLivingBase found = lich == null ? null : lich.getAttackTarget();
+            return found != null && found.isEntityAlive() ? found : null;
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.leaderId == null || mob.ticksExisted < next) return false;
+            next = mob.ticksExisted + 20;
+            enemy = order();
+            return enemy != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return enemy == mob.getAttackTarget() && enemy == order();
+        }
+
+        @Override
+        public void start() {
+            mob.setAttackTarget(enemy);
+        }
+    }
+
+    private static final class FollowLeaderGoal<E extends EntityDread> extends ModernGoal<E> {
+
+        private EntityDreadLich lich;
+        private int next;
+
+        FollowLeaderGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.leaderId == null || mob.ticksExisted < next) return false;
+            next = mob.ticksExisted + 20;
+            lich = mob.commander();
+            return lich != null && mob.getDistanceSqToEntity(lich) > 100;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return lich.isEntityAlive() && mob.getDistanceSqToEntity(lich) > 36 && mob.commander() == lich;
+        }
+
+        @Override
+        public void stop() {
+            lich = null;
+            navigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            navigation().moveTo(lich, 1);
+        }
+    }
+
     public static final class Thrall extends EntityDread {
 
         public Thrall(World w) {
@@ -88,7 +224,22 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         public Scuttler(World w) {
             super(w, Kind.SCUTTLER);
             climbing = Nimble.Host.attach(this, kind.speed);
+            // Nimble Spiders walks walls with vanilla's AI helpers, which a brain would leave idle.
+            tasks.addTask(1, new EntityAISwimming(this));
             tasks.addTask(2, climbing == null ? new EntityAIAttackOnCollide(this, 1, true) : new ClimbingMelee());
+            tasks.addTask(5, new EntityAIWander(this, .8));
+            tasks.addTask(6, new EntityAILookIdle(this));
+            targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
+            targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 10, true));
+            targetTasks.addTask(
+                3,
+                new EntityAINearestAttackableTarget(
+                    this,
+                    EntityLiving.class,
+                    20,
+                    true,
+                    false,
+                    e -> e instanceof EntityLivingBase living && hunts(living)));
         }
 
         // Vanilla probes a complete path before starting and adds ten ticks of
@@ -143,6 +294,19 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         }
 
         @Override
+        protected void updateAITasks() {
+            super.updateAITasks();
+            if (ticksExisted % 20 == 0) {
+                EntityDreadLich owner = commander();
+                if (owner != null) {
+                    if (owner.getAttackTarget() != null) setAttackTarget(owner.getAttackTarget());
+                    else if (getAttackTarget() == null && getDistanceSqToEntity(owner) > 100)
+                        getNavigator().tryMoveToEntityLiving(owner, 1);
+                }
+            }
+        }
+
+        @Override
         public Nimble climbing() {
             return climbing;
         }
@@ -171,11 +335,10 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
 
     public static final class Knight extends EntityDread {
 
-        private int cooldown;
+        public static final Behavior<Knight> BEHAVIOR = behavior(ChargeGoal::new);
 
         public Knight(World w) {
             super(w, Kind.KNIGHT);
-            tasks.addTask(2, new Charge());
         }
 
         @Override
@@ -190,100 +353,103 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
             for (Object o : worldObj.getEntitiesWithinAABB(EntityHorse.class, boundingBox.expand(radius, 7, radius))) {
                 EntityHorse horse = (EntityHorse) o;
                 double distance = getDistanceSqToEntity(horse);
-                if (distance >= best || horse.isChild()
-                    || horse.isTame() && !(horse instanceof EntityDreadHorse)
-                    || horse.isHorseSaddled()
-                    || horse.riddenByEntity != null
-                    || !horse.isEntityAlive()
-                    || !canEntityBeSeen(horse)) continue;
+                if (distance >= best || !mountable(horse)) continue;
                 nearest = horse;
                 best = distance;
             }
             return nearest;
         }
 
-        // Only one navigator pursues a target. The rider's feet are above the ground and
-        // vanilla melee treats the height difference as part of its very short reach.
-        private final class Charge extends EntityAIBase {
+        boolean reaches(EntityLivingBase enemy) {
+            EntityLiving mover = ridingEntity instanceof EntityHorse mount ? mount : this;
+            double reach = (mover == this ? 1.35 : 2) + enemy.width * .5;
+            double dx = enemy.posX - mover.posX, dz = enemy.posZ - mover.posZ;
+            // The rider's feet are above the ground, and plain melee takes that for distance.
+            return dx * dx + dz * dz <= reach * reach && enemy.boundingBox.maxY >= mover.posY - .5
+                && enemy.boundingBox.minY <= boundingBox.maxY + .5
+                && canEntityBeSeen(enemy);
+        }
 
-            private EntityHorse horse;
-            private int repath, nextSearch;
+        private boolean mountable(EntityHorse horse) {
+            return horse.isEntityAlive() && !horse.isChild()
+                && (!horse.isTame() || horse instanceof EntityDreadHorse)
+                && !horse.isHorseSaddled()
+                && horse.riddenByEntity == null
+                && canEntityBeSeen(horse);
+        }
+    }
 
-            Charge() {
-                setMutexBits(3);
+    /** Finds a horse, then fights from its back; mounted, the horse does the walking. */
+    private static final class ChargeGoal extends ModernGoal<Knight> {
+
+        private EntityHorse horse;
+        private int nextSearch, nextHit;
+
+        ChargeGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            // Check on the first thought, before pursuit can carry it past an adjacent mount.
+            if (mob.ridingEntity == null && horse == null && mob.ticksExisted >= nextSearch) {
+                nextSearch = mob.ticksExisted + 10;
+                horse = mob.findHorse();
             }
+            return horse != null || mob.ridingEntity != null || mob.getAttackTarget() != null;
+        }
 
-            @Override
-            public boolean shouldExecute() {
-                // Check on the first AI pass, before pursuit can carry us past an adjacent mount.
-                if (ridingEntity == null && horse == null && ticksExisted >= nextSearch) {
-                    nextSearch = ticksExisted + 10;
-                    horse = findHorse();
-                }
-                return horse != null || ridingEntity != null || getAttackTarget() != null;
-            }
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
 
-            @Override
-            public void resetTask() {
-                horse = null;
-                repath = 0;
-                getNavigator().clearPathEntity();
-                if (ridingEntity instanceof EntityHorse mount) mount.getNavigator()
-                    .clearPathEntity();
-            }
+        @Override
+        public void stop() {
+            horse = null;
+            navigation().stop();
+        }
 
-            @Override
-            public void updateTask() {
-                if (cooldown > 0) cooldown--;
-                if (ridingEntity == null && horse != null) {
-                    if (!horse.isEntityAlive() || horse.riddenByEntity != null
-                        || horse.isTame() && !(horse instanceof EntityDreadHorse)
-                        || horse.isHorseSaddled()
-                        || !canEntityBeSeen(horse)) horse = null;
-                    else if (getDistanceSqToEntity(horse) < 4) {
-                        getNavigator().clearPathEntity();
-                        horse.getNavigator()
-                            .clearPathEntity();
-                        horse.setHorseTamed(true);
-                        mountEntity(horse);
-                        horse = null;
-                        repath = 0;
-                    } else if (getAttackTarget() == null) {
-                        if (--repath <= 0) {
-                            repath = 10;
-                            if (!getNavigator().tryMoveToEntityLiving(horse, 1.25)) horse = null;
-                        }
-                        return;
-                    } else horse = null;
-                }
-                EntityLivingBase enemy = getAttackTarget();
-                if (enemy == null || !enemy.isEntityAlive()) return;
-                EntityLiving mover = ridingEntity instanceof EntityHorse mount ? mount : Knight.this;
-                getLookHelper().setLookPositionWithEntity(enemy, 35, 30);
-                double reach = (mover == Knight.this ? 1.35 : 2) + enemy.width * .5;
-                double dx = enemy.posX - mover.posX, dz = enemy.posZ - mover.posZ;
-                boolean close = dx * dx + dz * dz <= reach * reach && enemy.boundingBox.maxY >= mover.posY - .5
-                    && enemy.boundingBox.minY <= boundingBox.maxY + .5
-                    && canEntityBeSeen(enemy);
-                if (close) {
-                    mover.getNavigator()
-                        .clearPathEntity();
-                    repath = 0;
-                    if (cooldown == 0) {
-                        attackEntityAsMob(enemy);
-                        cooldown = 20;
-                    }
-                } else if (--repath <= 0) {
-                    repath = 8;
-                    mover.getNavigator()
-                        .tryMoveToEntityLiving(enemy, mover == Knight.this ? 1 : 1.3);
-                }
+        @Override
+        public void tick() {
+            if (mob.ridingEntity == null && horse != null && approach()) return;
+            horse = null;
+            // A knight that was saved on its horse finds it with its own mind back.
+            if (mob.ridingEntity instanceof EntityHorse mount) EntityDreadHorse.harness(mount);
+            EntityLivingBase enemy = mob.getAttackTarget();
+            if (enemy == null || !enemy.isEntityAlive()) {
+                navigation().stop();
+                return;
             }
+            lookControl().setLookAt(enemy, 35, 30);
+            if (!mob.reaches(enemy)) {
+                if (mob.ridingEntity == null) navigation().moveTo(enemy, 1);
+                return;
+            }
+            navigation().stop();
+            if (mob.ticksExisted < nextHit) return;
+            nextHit = mob.ticksExisted + 20;
+            mob.attackEntityAsMob(enemy);
+        }
+
+        /** Whether it is still on its way to the horse. */
+        private boolean approach() {
+            if (!mob.mountable(horse)) return false;
+            if (mob.getDistanceSqToEntity(horse) < 4) {
+                navigation().stop();
+                horse.setHorseTamed(true);
+                mob.mountEntity(horse);
+                return false;
+            }
+            if (mob.getAttackTarget() != null || navigation().failed()) return false;
+            navigation().moveTo(horse, 1.25);
+            return true;
         }
     }
 
     public final Kind kind;
-    private UUID leaderId;
+    UUID leaderId;
     private EntityDreadLich leader;
     private int attack;
     private EntityLivingBase striking;
@@ -299,23 +465,6 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(kind.damage);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(kind.speed);
         getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
-        tasks.addTask(1, new EntityAISwimming(this));
-        if (kind != Kind.LICH && kind != Kind.KNIGHT && kind != Kind.SCUTTLER)
-            tasks.addTask(2, new EntityAIAttackOnCollide(this, 1, true));
-        tasks.addTask(5, new EntityAIWander(this, .8));
-        tasks.addTask(6, new EntityAILookIdle(this));
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
-        targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 10, true));
-        targetTasks.addTask(
-            3,
-            new EntityAINearestAttackableTarget(
-                this,
-                EntityLiving.class,
-                20,
-                true,
-                false,
-                e -> !allied(e) && !(e instanceof EntityTrollStatue)
-                    && !(kind == Kind.KNIGHT && e instanceof EntityHorse)));
     }
 
     static boolean allied(Entity e) {
@@ -442,7 +591,7 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         setAttackTarget(lich.getAttackTarget());
     }
 
-    private EntityDreadLich commander() {
+    EntityDreadLich commander() {
         if (leaderId == null) return null;
         if (leader != null && leader.isEntityAlive() && leader.worldObj == worldObj) return leader;
         leader = null;
@@ -454,19 +603,6 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
             }
         }
         return leader;
-    }
-
-    @Override
-    protected void updateAITasks() {
-        super.updateAITasks();
-        if (leaderId != null && ticksExisted % 20 == 0) {
-            EntityDreadLich owner = commander();
-            if (owner != null) {
-                if (owner.getAttackTarget() != null) setAttackTarget(owner.getAttackTarget());
-                else if (getAttackTarget() == null && getDistanceSqToEntity(owner) > 100)
-                    getNavigator().tryMoveToEntityLiving(owner, 1);
-            }
-        }
     }
 
     @Override

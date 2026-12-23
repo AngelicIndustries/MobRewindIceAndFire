@@ -1,5 +1,6 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
 import java.util.Random;
 
 import net.minecraft.block.material.Material;
@@ -17,10 +18,41 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.core.motion.Angles;
+import industries.angelic.behavioral.core.motion.Move;
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.Motor;
 import industries.angelic.behavioral.entity.body.Tail;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
 public final class EntitySeaSerpent extends EntityCreature implements HitPart.Owner {
+
+    /** It has no path to find: it steers by its bearing and what is ahead. */
+    private static final NavProfile NAV = NavProfile.of(Free.swimmer())
+        .direct();
+
+    public static final Behavior<EntitySeaSerpent> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntitySeaSerpent>targetSelector()
+                    .add(1, "prey", PreyGoal::new)
+                    .build(),
+                ModernGoals.<EntitySeaSerpent>goalSelector()
+                    .add(1, "swim", SwimGoal::new)
+                    .build(),
+                ModernGoals.controls(serpent -> false, 0)))
+        .motor((serpent, behavior) -> new Swim(serpent))
+        // Its body banks as one, and turns only as far as the walls let it.
+        .rotationOwnedByMob()
+        .headOwnedByMob()
+        .build();
 
     public static final String[] COLORS = { "blue", "bronze", "deepblue", "green", "purple", "red", "teal" };
     private static final double[] LENGTHS = { 5.8, 7.7, 7.9, 8.6, 11, 14 };
@@ -31,10 +63,8 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
     private final TerrainClearance clearance = new TerrainClearance(segments, 9);
     private Tail tail;
     private float lastScale;
-    private int jumpCooldown = 100, roarTime, swimTime, blocked, leap;
+    private int jumpCooldown = 100, roarTime, nextLook, leap;
     private boolean leftWater;
-    private float bearing;
-    private double depth;
     private int bite, roar;
     public float swim, prevSwim, cycle, prevCycle;
 
@@ -230,7 +260,8 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         if (targetable(target) && getDistanceSqToEntity(target) < 96 * 96
             && (target.isInWater() || target instanceof EntityPlayer || target == getAITarget())) return target;
         if (targetable(getAITarget()) && getDistanceSqToEntity(getAITarget()) < 4096) return getAITarget();
-        if ((ticksExisted + getEntityId()) % 15 != 0) return null;
+        if (ticksExisted < nextLook) return null;
+        nextLook = ticksExisted + 12 + rand.nextInt(6);
         double range = 64 * 64;
         for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(64, 20, 64))) {
             EntityLivingBase e = (EntityLivingBase) o;
@@ -288,14 +319,9 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         } else super.handleHealthUpdate(status);
     }
 
-    @Override
-    protected void updateAITasks() {
-        // Vanilla resets head pitch every tick. The whole serpent banks around the body.
-        float pitch = rotationPitch;
-        super.updateAITasks();
-        rotationPitch = pitch;
-        EntityLivingBase target = choose();
-        if (target != getAttackTarget()) setAttackTarget(target);
+    /** What it does in the water besides swimming: bites, leaps and roars run their course every tick. */
+    private void act() {
+        EntityLivingBase target = getAttackTarget();
         if (jumpCooldown > 0) jumpCooldown--;
         if (roar > 0) roar--;
         if (bite > 0 && --bite == 9 && target != null && hits(target) && canEntityBeSeen(target)) hurt(target);
@@ -307,105 +333,239 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
             } else if (--leap > 0 && !onGround) return;
             leap = 0;
         }
-        dataWatcher.updateObject(23, (byte) 0);
-        if (!isInWater()) return;
-        boolean surface = !water(posX, boundingBox.maxY + .2, posZ);
-        roarTime++;
-        if (surface && roarTime > 300 && bite == 0) {
-            roar = 40;
-            roarTime = 0;
-            playSound(CommonProxy.ID + ":sea_serpent.roar", 4, 1);
-            worldObj.setEntityState(this, (byte) 50);
-        }
-        if (roar > 0) {
-            motionY *= .5;
-            motionX *= .85;
-            motionZ *= .85;
-            return;
-        }
-        boolean visible = target != null && canEntityBeSeen(target);
-        if (visible && hits(target)) {
-            if (bite == 0) {
-                bite = 15;
-                playSound(CommonProxy.ID + ":sea_serpent.bite", 1, 1);
-                worldObj.setEntityState(this, (byte) 49);
-            }
-        } else if (visible && target.isInWater() && getDistanceSqToEntity(target) > 900 * scale() * scale()) {
-            dataWatcher.updateObject(23, (byte) 2);
-            if (ticksExisted % 10 == 0) {
-                playSound(CommonProxy.ID + ":sea_serpent.breath", 1, 1);
-                worldObj.spawnEntityInWorld(new EntitySerpentBubble(this, segments[NECK - 1], target));
-            }
-        }
-        swim(target, visible, surface);
+        if (breaching() || !isInWater()) dataWatcher.updateObject(23, (byte) 0);
+        if (isInWater()) roarTime++;
     }
 
-    private void swim(EntityLivingBase target, boolean visible, boolean surface) {
-        double middle = posY + height * .5;
-        if (blocked > 0) blocked--;
-        if (isCollidedHorizontally && blocked == 0) {
-            blocked = 30;
-            bearing = rotationYaw + 130;
-            depth = middle + 1;
-        } else if (blocked == 0 && visible) {
-            bearing = (float) Math.toDegrees(Math.atan2(posX - target.posX, target.posZ - posZ));
-            depth = target.posY + target.height * .5;
-            swimTime = 0;
-        } else if (blocked == 0 && --swimTime <= 0) {
-            bearing = rotationYaw + rand.nextFloat() * 120 - 60;
-            depth = middle + rand.nextDouble() * 8 - 4;
-            swimTime = 50 + rand.nextInt(65);
+    @Override
+    public void onLivingUpdate() {
+        if (!worldObj.isRemote && isEntityAlive()) act();
+        super.onLivingUpdate();
+    }
+
+    private boolean surfaced() {
+        return !water(posX, boundingBox.maxY + .2, posZ);
+    }
+
+    /** Turns toward where it is sent as fast as its length allows, and swims the way it faces. */
+    private static final class Swim implements Motor {
+
+        private final EntitySeaSerpent body;
+
+        Swim(EntitySeaSerpent body) {
+            this.body = body;
         }
-        float limit = Math.min(7, 14 / scale());
-        float turn = MathHelper.wrapAngleTo180_float(bearing - rotationYaw);
-        rotationYaw += MathHelper.clamp_float(turn, -limit, limit);
-        double yaw = Math.toRadians(rotationYaw), dx = -Math.sin(yaw), dz = Math.cos(yaw);
-        double ahead = 1 + 2.45 * scale();
-        if (blocked == 0 && ticksExisted % 4 == 0 && water(posX, middle, posZ) && !clear(dx, dz, ahead, middle)) {
-            bearing = rotationYaw + (clear(dz, -dx, ahead, middle) ? -100 : 100);
-            blocked = (int) Math.ceil(100 / limit) + 5;
+
+        @Override
+        public void rest() {
+            body.moveForward = body.moveStrafing = 0;
+            body.setJumping(false);
         }
-        boolean nearSurface = visible && !water(target.posX, target.boundingBox.maxY + .2, target.posZ);
-        if (surface && blocked == 0
-            && jumpCooldown == 0
-            && Math.abs(turn) < 20
-            && (nearSurface && getDistanceSqToEntity(target) < 144 || !visible && rand.nextInt(60) == 0)
-            && water(posX, middle, posZ)
-            && clear(dx, dz, 16, middle)
-            && worldObj.isAirBlock(
-                MathHelper.floor_double(posX),
-                MathHelper.floor_double(boundingBox.maxY + 1),
-                MathHelper.floor_double(posZ))) {
-            jumpCooldown = 100 + rand.nextInt(100);
-            leap = 60;
-            leftWater = false;
-            dataWatcher.updateObject(23, (byte) 1);
-            motionX = .52 * dx;
-            motionZ = .52 * dz;
-            motionY = .95 + rand.nextDouble() * .35;
-            return;
+
+        @Override
+        public void commit(Move move) {
+            rest();
+            if (move != null && move.isLaunch()) {
+                body.motionX = move.launchX();
+                body.motionY = move.launchY();
+                body.motionZ = move.launchZ();
+                return;
+            }
+            if (body.leap > 0) return;
+            if (move == null) {
+                if (!body.isInWater()) return;
+                body.motionX *= .85;
+                body.motionY *= .5;
+                body.motionZ *= .85;
+                return;
+            }
+            body.rotationYaw = Angles.approach(body.rotationYaw, move.yawFrom(body.posX, body.posZ), body.turnLimit());
+            double yaw = Math.toRadians(body.rotationYaw),
+                speed = move.speed() * body.getEntityAttribute(SharedMonsterAttributes.movementSpeed)
+                    .getAttributeValue();
+            body.motionX += (-Math.sin(yaw) * speed - body.motionX) * .2;
+            body.motionZ += (Math.cos(yaw) * speed - body.motionZ) * .2;
+            double rise = MathHelper.clamp_double((move.y() - body.posY) * .14, -.22, .18);
+            body.motionY += (rise - body.motionY) * .48;
         }
-        double speed = getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue()
-            * (visible ? 1.4 : .78);
-        if (Math.abs(turn) > 55 || blocked > 0 || visible && hits(target)) speed *= .22;
-        motionX += (dx * speed - motionX) * .2;
-        motionZ += (dz * speed - motionZ) * .2;
-        // Steer to a bounded depth. Reversing the vertical impulse at the surface makes the
-        // serpent pitch back and forth whenever its original waypoint was above the water.
-        boolean rising = nearSurface || !visible && roarTime > 285;
-        double aim = rising ? middle + 2 : depth;
-        int floor = MathHelper.floor_double(posY), ceiling = floor;
-        if (!water(posX, floor, posZ) && water(posX, floor - 1, posZ)) {
-            floor--;
-            ceiling = floor;
+    }
+
+    private float turnLimit() {
+        return Math.min(7, 14 / scale());
+    }
+
+    private static final class PreyGoal extends ModernGoal<EntitySeaSerpent> {
+
+        private EntityLivingBase prey;
+
+        PreyGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.TARGET));
         }
-        while (ceiling < posY + height + 3 && water(posX, ceiling, posZ)) ceiling++;
-        while (floor > posY - 3 && water(posX, floor - 1, posZ)) floor--;
-        double low = floor + height * .5 + .12, high = ceiling - height * .5 - (rising ? .05 : .65);
-        aim = Math.max(low, Math.min(aim, high));
-        double vy = Math.max(-.22, Math.min(.18, (aim - middle) * .14));
-        if (surface && !rising && posY > floor + .3 && boundingBox.maxY > ceiling) vy = -.22;
-        motionY += (vy - motionY) * .48;
+
+        @Override
+        public boolean canUse() {
+            prey = mob.choose();
+            return prey != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return mob.getAttackTarget() == prey && canUse();
+        }
+
+        @Override
+        public void start() {
+            mob.setAttackTarget(prey);
+        }
+
+        @Override
+        public void stop() {
+            mob.setAttackTarget(null);
+        }
+    }
+
+    private static final class SwimGoal extends ModernGoal<EntitySeaSerpent> {
+
+        private int turn, turned, nextProbe, nextBubble;
+        private float bearing;
+        private double depth;
+
+        SwimGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.isInWater() && mob.leap == 0;
+        }
+
+        @Override
+        public void start() {
+            bearing = mob.rotationYaw;
+            turn = turned = 0;
+        }
+
+        @Override
+        public void stop() {
+            moveControl().stop();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase target = mob.getAttackTarget();
+            boolean surface = mob.surfaced();
+            if (surface && mob.roarTime > 300 && mob.bite == 0) {
+                mob.roar = 40;
+                mob.roarTime = 0;
+                mob.playSound(CommonProxy.ID + ":sea_serpent.roar", 4, 1);
+                mob.worldObj.setEntityState(mob, (byte) 50);
+            }
+            boolean visible = target != null && mob.canEntityBeSeen(target);
+            boolean breathes = false;
+            if (mob.roar == 0 && visible) {
+                if (mob.hits(target)) {
+                    if (mob.bite == 0) {
+                        mob.bite = 15;
+                        mob.playSound(CommonProxy.ID + ":sea_serpent.bite", 1, 1);
+                        mob.worldObj.setEntityState(mob, (byte) 49);
+                    }
+                } else if (target.isInWater() && mob.getDistanceSqToEntity(target) > 900 * mob.scale() * mob.scale()) {
+                    breathes = true;
+                    if (mob.ticksExisted >= nextBubble) {
+                        nextBubble = mob.ticksExisted + 10;
+                        mob.playSound(CommonProxy.ID + ":sea_serpent.breath", 1, 1);
+                        mob.worldObj.spawnEntityInWorld(new EntitySerpentBubble(mob, mob.segments[NECK - 1], target));
+                    }
+                }
+            }
+            mob.dataWatcher.updateObject(23, (byte) (breathes ? 2 : 0));
+            if (mob.roar > 0) moveControl().stop();
+            else swim(target, visible, surface);
+        }
+
+        private void swim(EntityLivingBase target, boolean visible, boolean surface) {
+            int now = mob.ticksExisted;
+            double middle = mob.posY + mob.height * .5;
+            if (mob.isCollidedHorizontally && now >= turned) {
+                turned = now + 30;
+                bearing = mob.rotationYaw + 130;
+                depth = middle + 1;
+            } else if (now >= turned && visible) {
+                bearing = (float) Math.toDegrees(Math.atan2(mob.posX - target.posX, target.posZ - mob.posZ));
+                depth = target.posY + target.height * .5;
+                turn = 0;
+            } else if (now >= turned && now >= turn) {
+                bearing = mob.rotationYaw + random().nextFloat() * 120 - 60;
+                depth = middle + random().nextDouble() * 8 - 4;
+                turn = now + 50 + random().nextInt(65);
+            }
+            double yaw = Math.toRadians(mob.rotationYaw), dx = -Math.sin(yaw), dz = Math.cos(yaw);
+            double ahead = 1 + 2.45 * mob.scale();
+            boolean wet = mob.water(mob.posX, middle, mob.posZ);
+            if (now >= turned && now >= nextProbe && wet) {
+                nextProbe = now + 4;
+                if (!mob.clear(dx, dz, ahead, middle)) {
+                    bearing = mob.rotationYaw + (mob.clear(dz, -dx, ahead, middle) ? -100 : 100);
+                    turned = now + (int) Math.ceil(100 / mob.turnLimit()) + 5;
+                }
+            }
+            boolean turning = now < turned;
+            float off = Math.abs(MathHelper.wrapAngleTo180_float(bearing - mob.rotationYaw));
+            boolean nearSurface = visible && !mob.water(target.posX, target.boundingBox.maxY + .2, target.posZ);
+            if (surface && !turning
+                && mob.jumpCooldown == 0
+                && off < 20
+                && (nearSurface && mob.getDistanceSqToEntity(target) < 144 || !visible && random().nextInt(60) == 0)
+                && wet
+                && mob.clear(dx, dz, 16, middle)
+                && mob.worldObj.isAirBlock(
+                    MathHelper.floor_double(mob.posX),
+                    MathHelper.floor_double(mob.boundingBox.maxY + 1),
+                    MathHelper.floor_double(mob.posZ))) {
+                breach(dx, dz);
+                return;
+            }
+            double speed = visible ? 1.4 : .78;
+            if (off > 55 || turning || visible && mob.hits(target)) speed *= .22;
+            double a = Math.toRadians(bearing);
+            moveControl().setWantedPosition(
+                mob.posX - Math.sin(a) * 16,
+                mob.posY + level(middle, surface, nearSurface || !visible && mob.roarTime > 285),
+                mob.posZ + Math.cos(a) * 16,
+                speed);
+        }
+
+        private void breach(double dx, double dz) {
+            mob.jumpCooldown = 100 + random().nextInt(100);
+            mob.leap = 60;
+            mob.leftWater = false;
+            mob.dataWatcher.updateObject(23, (byte) 1);
+            moveControl().launch(.52 * dx, .95 + random().nextDouble() * .35, .52 * dz);
+        }
+
+        /**
+         * How far to rise to a bounded depth. Reversing the vertical impulse at the surface makes the serpent pitch
+         * back and forth whenever its original waypoint was above the water.
+         */
+        private double level(double middle, boolean surface, boolean rising) {
+            int floor = MathHelper.floor_double(mob.posY), ceiling = floor;
+            if (!mob.water(mob.posX, floor, mob.posZ) && mob.water(mob.posX, floor - 1, mob.posZ)) {
+                floor--;
+                ceiling = floor;
+            }
+            while (ceiling < mob.posY + mob.height + 3 && mob.water(mob.posX, ceiling, mob.posZ)) ceiling++;
+            while (floor > mob.posY - 3 && mob.water(mob.posX, floor - 1, mob.posZ)) floor--;
+            if (surface && !rising && mob.posY > floor + .3 && mob.boundingBox.maxY > ceiling) return -2;
+            double low = floor + mob.height * .5 + .12, high = ceiling - mob.height * .5 - (rising ? .05 : .65);
+            return Math.max(low, Math.min(rising ? middle + 2 : depth, high)) - middle;
+        }
     }
 
     private boolean clear(double dx, double dz, double reach, double middle) {

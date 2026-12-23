@@ -11,6 +11,15 @@ import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.RandomSwimmingGoal;
+import industries.angelic.behavioral.compat.modern.goal.TemptGoal;
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.SteerMotor;
+import industries.angelic.behavioral.entity.SwitchMotor;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
 
@@ -19,6 +28,35 @@ public final class EntityHippocampus extends Mount {
     // The back is 21 model pixels above the feet, well above the 0.95-block hitbox.
     // Leave the saddle clear of the rendered water surface just below the block edge.
     private static final double SURFACE_DEPTH = 22.0 / 16;
+    private static final NavProfile WATER = NavProfile.of(Free.swimmer());
+
+    public static final Behavior<EntityHippocampus> BEHAVIOR = Behavior.builder(
+        Nodes.parallel(
+            "ai",
+            ModernGoals.<EntityHippocampus>goalSelector()
+                .add(1, "stay", MountGoals.Stay::new)
+                .add(2, "beached", BeachedGoal::new)
+                .add(3, "court", MountGoals.Court::new)
+                .add(4, "tempt", p -> new TemptGoal<EntityHippocampus>(p, WATER, .57, item -> false, false) {
+
+                    @Override
+                    protected boolean shouldFollow(EntityPlayer player) {
+                        return (mob.isTamingFood(player.getHeldItem()) || mob.isBreedingItem(player.getHeldItem()))
+                            && mob.canEntityBeSeen(player);
+                    }
+                })
+                .add(5, "dive", DiveGoal::new)
+                .add(6, "swim", p -> new RandomSwimmingGoal<>(p, WATER, .48, 20))
+                .build(),
+            ModernGoals.controls(h -> h.rider() != null, .2)))
+        .motor(
+            SwitchMotor.steering(
+                EntityHippocampus::isInWater,
+                SteerMotor.of(
+                    SteerMotor.Profile.SWIMMER.withTurnRate(14)
+                        .drifting())))
+        .rotationOwnedByMobWhile(Mount::carried)
+        .build();
 
     public EntityHippocampus(World world) {
         super(world, "hippocampus", 1.95F, .95F, 6);
@@ -125,52 +163,59 @@ public final class EntityHippocampus extends Mount {
         EntityPlayer p = rider();
         if (p != null && ticksExisted % 20 == 0)
             p.addPotionEffect(new PotionEffect(Potion.waterBreathing.id, 30, 0, true));
-        if (!isInWater()) {
-            if (!isSitting() && ticksExisted % 20 == 0) {
-                int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(posY),
-                    z = MathHelper.floor_double(posZ);
-                search: for (int r = 0; r <= 6; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) == r && waterAt(x + dx, y - 1, z + dz)) {
-                        double length = Math.max(1, Math.sqrt(dx * dx + dz * dz));
-                        motionX = .23 * dx / length;
-                        motionZ = .23 * dz / length;
-                        if (onGround) motionY = .2;
-                        break search;
-                    }
+        if (!isInWater()) walk(0, 0);
+        else if (p != null) steer(p, .43);
+        else swim();
+    }
+
+    /** Out of the water it can only flop back to it. */
+    private static final class BeachedGoal extends MountGoals.MountGoal<EntityHippocampus> {
+
+        private int next;
+
+        BeachedGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return !mob.isInWater();
+        }
+
+        @Override
+        public void tick() {
+            if (mob.ticksExisted < next) return;
+            next = mob.ticksExisted + 20;
+            int x = MathHelper.floor_double(mob.posX), y = MathHelper.floor_double(mob.posY),
+                z = MathHelper.floor_double(mob.posZ);
+            for (int r = 0; r <= 6; r++)
+                for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz += Math.abs(dx) == r ? 1 : 2 * r) {
+                    if (!mob.waterAt(x + dx, y - 1, z + dz)) continue;
+                    double push = .23 / Math.max(1, Math.sqrt(dx * dx + dz * dz));
+                    moveControl().launch(push * dx, mob.onGround ? .2 : mob.motionY, push * dz);
+                    return;
                 }
-            }
-            walk(0, 0);
-            return;
         }
-        if (p != null) {
-            steer(p, .43);
-            return;
+    }
+
+    /** Swims down from the surface, where only its back would be under. */
+    private static final class DiveGoal extends MountGoals.MountGoal<EntityHippocampus> {
+
+        DiveGoal(String path) {
+            super(path);
         }
-        if (isSitting()) {
-            glide(0, 0, 0, .65);
-            return;
+
+        @Override
+        public boolean canUse() {
+            int x = MathHelper.floor_double(mob.posX), z = MathHelper.floor_double(mob.posZ);
+            return mob.isInWater() && !mob.waterAt(x, MathHelper.floor_double(mob.boundingBox.maxY), z)
+                && mob.waterAt(x, MathHelper.floor_double(mob.posY) - 1, z);
         }
-        if (courting()) return;
-        EntityPlayer near = worldObj.getClosestPlayerToEntity(this, 10);
-        if (near != null && (isTamingFood(near.getHeldItem()) || isBreedingItem(near.getHeldItem()))
-            && canEntityBeSeen(near)) {
-            if (getDistanceSqToEntity(near) > 4) seek(near.posX, near.boundingBox.minY, near.posZ, .17);
-            else glide(0, 0, 0, .3);
-            return;
+
+        @Override
+        public void tick() {
+            go(mob.posX, mob.posY - 2, mob.posZ, .14);
         }
-        if (!waterAt(
-            MathHelper.floor_double(posX),
-            MathHelper.floor_double(boundingBox.maxY),
-            MathHelper.floor_double(posZ))
-            && waterAt(
-                MathHelper.floor_double(posX),
-                MathHelper.floor_double(posY) - 1,
-                MathHelper.floor_double(posZ))) {
-            glide(0, -.14, 0, .4);
-            goalTime = 0;
-            return;
-        }
-        wander(.145, true);
     }
 
     @Override

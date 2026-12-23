@@ -16,6 +16,7 @@ import cpw.mods.fml.common.registry.EntityRegistry;
 import cpw.mods.fml.common.registry.GameRegistry;
 import industries.angelic.behavioral.entity.ItemMobSpawnEgg;
 import industries.angelic.behavioral.entity.MobLocomotion;
+import industries.angelic.behavioral.host.Replacements;
 import industries.angelic.depensurer.api.DepEnsurerAPI;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
 import industries.angelic.mobrewindiceandfire.entity.EntityAmphithere;
@@ -325,6 +326,15 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             EntityIafDragon.LightningDragon::new,
             0x574682,
             0x71d6e8);
+        Replacements.own(ID + ".troll", EntityTroll.class, EntityTroll.BEHAVIOR);
+        Replacements.own(ID + ".hydra", EntityHydra.class, EntityHydra.BEHAVIOR);
+        Replacements.own(ID + ".dread_thrall", EntityDread.Thrall.class, EntityDread.MELEE);
+        Replacements.own(ID + ".dread_ghoul", EntityDread.Ghoul.class, EntityDread.MELEE);
+        Replacements.own(ID + ".dread_beast", EntityDread.Beast.class, EntityDread.MELEE);
+        Replacements.own(ID + ".dread_knight", EntityDread.Knight.class, EntityDread.Knight.BEHAVIOR);
+        Replacements.own(ID + ".dread_lich", EntityDreadLich.class, EntityDreadLich.BEHAVIOR);
+        Replacements.own(ID + ".dread_horse", EntityDreadHorse.class, EntityDreadHorse.BEHAVIOR);
+        Replacements.own(ID + ".sea_serpent", EntitySeaSerpent.class, EntitySeaSerpent.BEHAVIOR);
         dust = item("pixie_dust", new Item());
         wings = item("pixie_wings", new Item());
         fin = item("hippocampus_fin", new Item());
@@ -395,7 +405,21 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         egg.registerDispenserBehavior();
     }
 
+    private static void brains() {
+        Replacements.own(ID + ".stymphalian_bird", EntityStymphalianBird.class, EntityStymphalianBird.BEHAVIOR);
+        Replacements.own(ID + ".ghost", EntityGhost.class, EntityGhost.BEHAVIOR);
+        Replacements.own(ID + ".pixie", EntityPixie.class, EntityPixie.BEHAVIOR);
+        Replacements.own(ID + ".hippogryph", EntityHippogryph.class, EntityHippogryph.BEHAVIOR);
+        Replacements.own(ID + ".amphithere", EntityAmphithere.class, EntityAmphithere.BEHAVIOR);
+        Replacements.own(ID + ".hippocampus", EntityHippocampus.class, EntityHippocampus.BEHAVIOR);
+        Replacements.own(ID + ".cockatrice", EntityCockatrice.class, EntityCockatrice.BEHAVIOR);
+        Replacements.own(ID + ".fire_dragon", EntityIafDragon.FireDragon.class, EntityIafDragon.BEHAVIOR);
+        Replacements.own(ID + ".ice_dragon", EntityIafDragon.IceDragon.class, EntityIafDragon.BEHAVIOR);
+        Replacements.own(ID + ".lightning_dragon", EntityIafDragon.LightningDragon.class, EntityIafDragon.BEHAVIOR);
+    }
+
     public void init() {
+        brains();
         if (!Content.naturalSpawns) return;
         for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
             if (biome == null) continue;

@@ -19,8 +19,6 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
     private final AirTravel air;
     private final String species;
     private final int variants;
-    protected double goalX, goalY, goalZ;
-    protected int goalTime;
     private int itemSearch;
     private EntityItem snack;
 
@@ -105,15 +103,12 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
         setTamed(true);
         setAttackTarget(null);
         setRevengeTarget(null);
-        getNavigator().clearPathEntity();
         worldObj.setEntityState(this, (byte) 7);
     }
 
     protected void stay(boolean value) {
         aiSit.setSitting(value);
         setSitting(value);
-        getNavigator().clearPathEntity();
-        goalTime = 0;
     }
 
     protected static void consume(EntityPlayer p) {
@@ -125,8 +120,25 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
         return boundingBox.maxY + 3 >= Habitat.ceiling(worldObj) ? Math.min(-.15, rise) : rise;
     }
 
+    /** The speed modifier for so many blocks a tick, for motors that scale it by the movement attribute. */
+    final double pace(double blocks) {
+        return blocks / getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
+    }
+
+    /** Moves a swimmer as its motor or rider has it, without sinking. */
+    protected final void swim() {
+        motionY = limitAscent(motionY);
+        moveEntity(motionX, motionY, motionZ);
+        motionX *= .9;
+        motionY *= .9;
+        motionZ *= .9;
+        fallDistance = 0;
+        MobLocomotion.updateHorizontalGait(this);
+    }
+
+    /** Under a rider. */
     protected final void glide(double vx, double vy, double vz, double gain) {
-        boolean flying = this instanceof EntityPixie || this instanceof Mount m && m.airborne();
+        boolean flying = this instanceof Mount m && m.airborne();
         if (flying && !WingSpace.canFly(this)) {
             if (this instanceof Mount m) m.fly(false);
             motionY = Math.min(0, motionY);
@@ -151,39 +163,6 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
             fallDistance = 0;
             MobLocomotion.updateHorizontalGait(this);
         }
-    }
-
-    protected final void seek(double x, double y, double z, double speed) {
-        double dx = x - posX, dy = y - posY, dz = z - posZ;
-        double scale = speed / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        glide(dx * scale, dy * scale, dz * scale, .23);
-    }
-
-    protected void wander(double speed, boolean water) {
-        if (--goalTime <= 0 || isCollidedHorizontally || getDistanceSq(goalX, goalY, goalZ) < 1) {
-            goalTime = 25 + rand.nextInt(40);
-            int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(posY), z = MathHelper.floor_double(posZ);
-            goalX = posX;
-            goalY = posY;
-            goalZ = posZ;
-            for (int attempt = 0; attempt < 8; attempt++) {
-                int a = x + rand.nextInt(15) - 7, b = y + rand.nextInt(7) - 3, c = z + rand.nextInt(15) - 7;
-                if (!worldObj.blockExists(a, b, c)) continue;
-                if (water) {
-                    if (!waterAt(a, b, c) || !waterAt(a, b + 1, c)) continue;
-                } else {
-                    if (b < 1 || !worldObj.isAirBlock(a, b, c) || !worldObj.isAirBlock(a, b + 1, c)) continue;
-                    int ground = b;
-                    while (ground > b - 7 && worldObj.isAirBlock(a, ground - 1, c)) ground--;
-                    if (b - ground >= 6) continue;
-                }
-                goalX = a + .5;
-                goalY = b + .2;
-                goalZ = c + .5;
-                break;
-            }
-        }
-        seek(goalX, goalY, goalZ, speed);
     }
 
     protected boolean waterAt(int x, int y, int z) {

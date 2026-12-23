@@ -1,5 +1,6 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.entity.Entity;
@@ -16,8 +17,6 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.pathfinding.PathEntity;
-import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.AxisAlignedBB;
@@ -29,7 +28,16 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.RandomPos;
 import industries.angelic.behavioral.core.motion.Move;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.SteerMotor;
+import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.CreatureArmor;
@@ -85,6 +93,37 @@ public abstract class EntityIafDragon extends Mount {
         }
     }
 
+    public static final Behavior<EntityIafDragon> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityIafDragon>targetSelector()
+                    .add(1, "prey", PreyGoal::new)
+                    .build(),
+                ModernGoals.<EntityIafDragon>goalSelector()
+                    .add(0, "rest", RestGoal::new)
+                    .add(1, "court", MountGoals.Court::new)
+                    .add(2, "swim", SwimGoal::new)
+                    .add(3, "pursue", PursueGoal::new)
+                    .add(4, "route", RouteGoal::new)
+                    .add(5, "roam", RoamGoal::new)
+                    .build(),
+                ModernGoals.controls(d -> d.rider() != null || d.ridingEntity != null, .2)))
+        .walk(WalkProfile.NATURAL)
+        .motor(
+            (body, behavior) -> new SwitchMotor<>(
+                body,
+                EntityIafDragon::swimming,
+                SwitchMotor.<EntityIafDragon>flying(Mount::airborne, FLIGHT)
+                    .create(body, behavior),
+                new SteerMotor(
+                    body,
+                    SteerMotor.Profile.SWIMMER.withTurnRate(14)
+                        .drifting())))
+        // Its spine turns it only as far as the walls let it.
+        .rotationOwnedByMob()
+        .build();
+
     private static final float[] GROWTH = { 1, 3, 7, 12.5F, 20, 30 };
     private static final int MALE = 1, ASLEEP = 2, STREAM = 4, STOP_GROWTH = 8, SWIMMING = 16, PADDLING = 32;
     public final Element element;
@@ -97,8 +136,6 @@ public abstract class EntityIafDragon extends Mount {
     private final java.util.concurrent.atomic.AtomicBoolean leaveShoulder = new java.util.concurrent.atomic.AtomicBoolean();
     private final AtomicInteger pendingAttack = new AtomicInteger(-1);
     private Move[] wanderRoute;
-    private int waypoint, routeTick, progressTick;
-    private double remaining;
     private int ageTicks, previousDay = -1, attackTimer, lastInput, commands, wakeTime, breathTicks, roar;
     private EntityLivingBase biting;
     public int bite;
@@ -119,7 +156,6 @@ public abstract class EntityIafDragon extends Mount {
     }
 
     private boolean landing, den, leaveBody;
-    private int repath;
 
     EntityIafDragon(World w, Element element) {
         super(w, element.name + "_dragon", .78F, 1.2F, 4);
@@ -153,6 +189,10 @@ public abstract class EntityIafDragon extends Mount {
     private void flag(int bit, boolean on) {
         int bits = dataWatcher.getWatchableObjectByte(23);
         dataWatcher.updateObject(23, (byte) (on ? bits | bit : bits & ~bit));
+    }
+
+    private boolean swimming() {
+        return flag(SWIMMING);
     }
 
     public boolean male() {
@@ -464,8 +504,7 @@ public abstract class EntityIafDragon extends Mount {
         wake();
         fly(false);
         landing = false;
-        forgeTicks = commands = goalTime = 0;
-        getNavigator().clearPathEntity();
+        forgeTicks = commands = 0;
         setAttackTarget(null);
         motionX = motionY = motionZ = 0;
         fallDistance = 0;
@@ -483,7 +522,6 @@ public abstract class EntityIafDragon extends Mount {
     public void land() {
         landing = true;
         wanderRoute = null;
-        goalTime = 0;
     }
 
     public void dismountShoulder() {
@@ -543,10 +581,11 @@ public abstract class EntityIafDragon extends Mount {
         return true;
     }
 
+    private boolean hunts(EntityLivingBase e) {
+        return e.isEntityAlive() && !allied(e) && getDistanceSqToEntity(e) < 4096;
+    }
+
     private EntityLivingBase prey() {
-        EntityLivingBase e = getAttackTarget();
-        if (e != null && e.isEntityAlive() && !allied(e) && getDistanceSqToEntity(e) < 4096) return e;
-        if ((ticksExisted + getEntityId()) % 15 != 0 || asleep() || orders.mode == PetOrders.SIT) return null;
         EntityLivingBase owner = getOwner();
         if (owner != null) {
             EntityLivingBase threat = owner.getAITarget();
@@ -792,8 +831,9 @@ public abstract class EntityIafDragon extends Mount {
                 sleepNow = false;
             }
             flag(ASLEEP, sleepNow);
-            EntityLivingBase target = ridingEntity != null || p != null || isSitting() || sleepNow ? null : prey();
-            if (target != getAttackTarget()) setAttackTarget(target);
+            EntityLivingBase target = getAttackTarget();
+            if (target != null && (ridingEntity != null || p != null || isSitting() || !hunts(target)))
+                setAttackTarget(target = null);
             fight(target, p);
         } else {
             if (roar > 0) roar--;
@@ -831,7 +871,7 @@ public abstract class EntityIafDragon extends Mount {
             && !breathing()
             && riddenByEntity == null
             && bends.settled();
-        if (!resting || !RestPose.skips(this)) placeParts();
+        if (!RestPose.skips(this, resting)) placeParts();
         if (worldObj.isRemote && breathing()) particles();
     }
 
@@ -871,94 +911,247 @@ public abstract class EntityIafDragon extends Mount {
             }
             return;
         }
-        if (asleep() || isSitting()) {
-            fly(false);
-            getNavigator().clearPathEntity();
-            walk(0, 0);
-            return;
-        }
-        if (courting()) return;
-        EntityLivingBase target = getAttackTarget();
-        EntityLivingBase follow = orders.mode == PetOrders.FOLLOW ? getOwner() : null;
-        if (target == null && follow != null && getDistanceSqToEntity(follow) > 16) target = follow;
         if (flag(SWIMMING)) {
             fly(false);
-            getNavigator().clearPathEntity();
-            if (target != null) seek(target.posX, target.posY, target.posZ, .31);
-            else if (follow != null) glide(0, 0, 0, .32);
-            else if (roomToSwim()) wander(.13 + stage() * .023, true);
-            else {
-                // A short pool cannot fit a turn. Float near the surface instead of chasing
-                // new waypoints across the banks and folding both ends on every stroke.
-                goalTime = 0;
-                int x = MathHelper.floor_double(posX), z = MathHelper.floor_double(posZ);
-                int y = MathHelper.floor_double(posY + .15);
-                double rise = waterAt(x, y + 1, z) ? .16 : Math.min(.16, (y + .5 - posY) * .25);
-                glide(0, rise, 0, .4);
-            }
+            swim();
             return;
         }
-        if (target != null) {
-            double d = getDistanceSqToEntity(target);
-            if (stage() >= 2 && !landing && (d > 324 || target.posY > posY + 4) && !isInWater() && openAbove())
-                fly(true);
-            if (airborne()) {
-                if (d < 49 || landing) {
-                    glide(0, -.23, 0, .3);
-                    if (onGround) {
-                        fly(false);
-                        landing = false;
-                    }
-                } else seek(target.posX, target.posY + (target == follow ? 1.5 : 4), target.posZ, .52);
-            } else {
-                getLookHelper().setLookPositionWithEntity(target, 40, 30);
-                if (--repath <= 0) chase(target);
-                walk(side, forward);
-            }
-            return;
-        }
-        if (airborne()) {
-            if (landing || isCollidedHorizontally || !followRoute()) {
-                wanderRoute = null;
-                glide(0, -.23, 0, .3);
-                if (onGround || isInWater()) {
-                    fly(false);
-                    landing = false;
-                }
-            }
-            return;
-        }
-        if (landing) landing = false;
-        if (onGround && ticksExisted % 60 == 0 && follow == null) {
-            int x = orders.home == null ? MathHelper.floor_double(posX) : orders.home.posX;
-            int z = orders.home == null ? MathHelper.floor_double(posZ) : orders.home.posZ;
-            if (stage() > 1 && rand.nextInt(8) == 0 && openAbove() && WingSpace.canFly(this)) {
-                int ceiling = Habitat.ceiling(worldObj) - 11;
-                for (int i = 0; i < 3; i++) {
-                    double gx = x + rand.nextInt(49) - 24;
-                    double gy = Math.min(ceiling, posY + 6 + rand.nextInt(9));
-                    double gz = z + rand.nextInt(49) - 24;
-                    if (startWanderFlight(gx, gy, gz)) return;
-                }
-            }
-            int gx = x + rand.nextInt(15) - 7, gy = MathHelper.floor_double(posY) + 4, gz = z + rand.nextInt(15) - 7;
-            int lowest = gy - 12;
-            while (gy > lowest && !World.doesBlockHaveSolidTopSurface(worldObj, gx, gy - 1, gz)) gy--;
-            // A spot in the air or inside a hill would send the search through all it can reach.
-            if (gy > lowest && !worldObj.getBlock(gx, gy, gz)
-                .getMaterial()
-                .blocksMovement()) getNavigator().tryMoveToXYZ(gx, gy, gz, .7);
-        }
-        walk(side, forward);
+        touchDown();
+        cruise(side, forward);
     }
 
-    /** A search for prey it can't reach goes through everywhere it can, so it waits longer for the next one. */
-    private void chase(EntityLivingBase target) {
-        getNavigator().tryMoveToEntityLiving(target, 1);
-        PathEntity path = getNavigator().getPath();
-        PathPoint end = path == null ? null : path.getFinalPathPoint();
-        double reach = width + 3;
-        repath = end != null && target.getDistanceSq(end.xCoord, end.yCoord, end.zCoord) < reach * reach ? 8 : 40;
+    private static final class PreyGoal extends ModernGoal<EntityIafDragon> {
+
+        private EntityLivingBase prey;
+        private int next;
+
+        PreyGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.TARGET));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.getAttackTarget() != null || mob.ticksExisted < next
+                || mob.asleep()
+                || mob.isSitting()
+                || mob.orders.mode == PetOrders.SIT
+                || carried(mob)) return false;
+            next = mob.ticksExisted + 12 + random().nextInt(6);
+            prey = mob.prey();
+            return prey != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return false;
+        }
+
+        @Override
+        public void start() {
+            mob.setAttackTarget(prey);
+        }
+    }
+
+    private static final class RestGoal extends MountGoals.Stay<EntityIafDragon> {
+
+        RestGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.asleep() || mob.isSitting();
+        }
+    }
+
+    private EntityLivingBase distantOwner() {
+        EntityLivingBase owner = orders.mode == PetOrders.FOLLOW ? getOwner() : null;
+        return owner != null && getDistanceSqToEntity(owner) > 16 ? owner : null;
+    }
+
+    /** An ice dragon under water. */
+    private static final class SwimGoal extends MountGoals.MountGoal<EntityIafDragon> {
+
+        private int turn;
+
+        SwimGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.flag(SWIMMING);
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase target = mob.getAttackTarget();
+            if (target == null) target = mob.distantOwner();
+            if (target != null) go(target.posX, target.posY, target.posZ, .31);
+            else if (mob.orders.mode == PetOrders.FOLLOW && mob.getOwner() != null) moveControl().stop();
+            else if (mob.ticksExisted >= turn || !moveControl().hasWanted() || mob.isCollidedHorizontally) {
+                turn = mob.ticksExisted + 25 + random().nextInt(40);
+                if (mob.roomToSwim()) {
+                    Vec3 spot = RandomPos.find(mob, NAV, 7, 3, RandomPos.Where.WATER);
+                    if (spot != null) go(spot.xCoord, spot.yCoord + .2, spot.zCoord, .13 + mob.stage() * .023);
+                } else {
+                    // A short pool cannot fit a turn. Float near the surface instead of chasing
+                    // new waypoints across the banks and folding both ends on every stroke.
+                    int x = MathHelper.floor_double(mob.posX), z = MathHelper.floor_double(mob.posZ);
+                    int y = MathHelper.floor_double(mob.posY + .15);
+                    while (mob.waterAt(x, y + 1, z)) y++;
+                    go(mob.posX, y + .5, mob.posZ, .16);
+                }
+            }
+        }
+    }
+
+    /** After its prey, or its owner once they get ahead. */
+    private static final class PursueGoal extends MountGoals.MountGoal<EntityIafDragon> {
+
+        private int repath;
+
+        PursueGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.getAttackTarget() != null || mob.distantOwner() != null;
+        }
+
+        @Override
+        public void start() {
+            repath = 0;
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase prey = mob.getAttackTarget(), target = prey == null ? mob.distantOwner() : prey;
+            if (target == null) return;
+            double d = mob.getDistanceSqToEntity(target);
+            if (mob.stage() >= 2 && !mob.landing
+                && (d > 324 || target.posY > mob.posY + 4)
+                && !mob.isInWater()
+                && mob.openAbove()) mob.fly(true);
+            if (mob.airborne()) {
+                if (d < 49 || mob.landing) descend();
+                else go(target.posX, target.posY + (prey == null ? 1.5 : 4), target.posZ, .52);
+                return;
+            }
+            mob.landing = false;
+            lookControl().setLookAt(target, 40, 30);
+            if (mob.ticksExisted < repath) return;
+            // A search for prey it can't reach goes through everywhere it can, so it waits longer for the next one.
+            boolean lost = navigation().failed();
+            repath = mob.ticksExisted + (lost ? 40 : 8);
+            navigation().moveTo(target, 1);
+        }
+    }
+
+    /** Along a planned flight, and down at its end or as soon as something is in the way. */
+    private static final class RouteGoal extends MountGoals.MountGoal<EntityIafDragon> {
+
+        private Move[] route;
+        private int waypoint, progress;
+        private double remaining;
+
+        RouteGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.airborne();
+        }
+
+        // Riding, combat and swimming interrupt the trip. Never resume an old destination.
+        @Override
+        public void stop() {
+            super.stop();
+            mob.wanderRoute = null;
+            route = null;
+        }
+
+        @Override
+        public void tick() {
+            if (route != mob.wanderRoute) {
+                route = mob.wanderRoute;
+                waypoint = 0;
+                remaining = Double.POSITIVE_INFINITY;
+                progress = mob.ticksExisted;
+            }
+            if (mob.landing || mob.isCollidedHorizontally || !follow()) {
+                route = mob.wanderRoute = null;
+                if (mob.isInWater()) mob.fly(false);
+                else descend();
+            }
+        }
+
+        private boolean follow() {
+            if (route == null) return false;
+            for (; waypoint < route.length; waypoint++, remaining = Double.POSITIVE_INFINITY) {
+                Move next = route[waypoint];
+                double distance = Math.sqrt(mob.getDistanceSq(next.x(), next.y(), next.z()));
+                if (distance <= 1) continue;
+                // Wing or spine clearance can stop motion before vanilla reports a collision.
+                // Allow long trips while progress continues, and land promptly if a new wall appears.
+                if (distance < remaining - .8) {
+                    remaining = distance;
+                    progress = mob.ticksExisted;
+                } else if (mob.ticksExisted - progress >= 12) return false;
+                go(next.x(), next.y(), next.z(), next.speed());
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private static final class RoamGoal extends MountGoals.MountGoal<EntityIafDragon> {
+
+        private int next;
+
+        RoamGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            if (!mob.onGround || mob.ticksExisted < next || carried(mob)) return false;
+            next = mob.ticksExisted + 60;
+            return mob.orders.mode != PetOrders.FOLLOW || mob.getOwner() == null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return navigation().isInProgress();
+        }
+
+        @Override
+        public void start() {
+            mob.landing = false;
+            World world = mob.worldObj;
+            net.minecraft.util.ChunkCoordinates home = mob.orders.home;
+            int x = home == null ? MathHelper.floor_double(mob.posX) : home.posX;
+            int z = home == null ? MathHelper.floor_double(mob.posZ) : home.posZ;
+            if (mob.stage() > 1 && random().nextInt(8) == 0 && mob.openAbove() && WingSpace.canFly(mob)) {
+                int ceiling = Habitat.ceiling(world) - 11;
+                for (int i = 0; i < 3; i++) {
+                    double gx = x + random().nextInt(49) - 24;
+                    double gy = Math.min(ceiling, mob.posY + 6 + random().nextInt(9));
+                    double gz = z + random().nextInt(49) - 24;
+                    if (mob.startWanderFlight(gx, gy, gz)) return;
+                }
+            }
+            int gx = x + random().nextInt(15) - 7, gz = z + random().nextInt(15) - 7;
+            int gy = MathHelper.floor_double(mob.posY) + 4, lowest = gy - 12;
+            while (gy > lowest && !World.doesBlockHaveSolidTopSurface(world, gx, gy - 1, gz)) gy--;
+            // A spot in the air or inside a hill would send the search through all it can reach.
+            if (gy > lowest && !world.getBlock(gx, gy, gz)
+                .getMaterial()
+                .blocksMovement()) navigation().moveTo(gx + .5, gy, gz + .5, .7);
+        }
     }
 
     boolean startWanderFlight(double x, double y, double z) {
@@ -967,36 +1160,9 @@ public abstract class EntityIafDragon extends Mount {
         if (route.length == 0) return false;
         fly(true);
         if (!airborne()) return false;
-        getNavigator().clearPathEntity();
+        landing = false;
         wanderRoute = route;
-        waypoint = 0;
-        remaining = Double.POSITIVE_INFINITY;
-        routeTick = ticksExisted;
-        return followRoute();
-    }
-
-    private boolean followRoute() {
-        // Riding, combat and swimming interrupt the trip. Never resume an old destination.
-        if (wanderRoute == null || ticksExisted - routeTick > 1) return false;
-        routeTick = ticksExisted;
-        while (waypoint < wanderRoute.length) {
-            Move next = wanderRoute[waypoint];
-            double distance = Math.sqrt(getDistanceSq(next.x(), next.y(), next.z()));
-            if (distance <= 1) {
-                waypoint++;
-                remaining = Double.POSITIVE_INFINITY;
-                continue;
-            }
-            // Wing or spine clearance can stop motion before vanilla reports a collision.
-            // Allow long trips while progress continues, and land promptly if a new wall appears.
-            if (distance < remaining - .8) {
-                remaining = distance;
-                progressTick = ticksExisted;
-            } else if (ticksExisted - progressTick >= 12) return false;
-            seek(next.x(), next.y(), next.z(), next.speed());
-            return true;
-        }
-        return false;
+        return true;
     }
 
     private boolean roomToSwim() {

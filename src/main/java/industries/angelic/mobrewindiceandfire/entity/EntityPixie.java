@@ -1,5 +1,7 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
+
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -11,8 +13,21 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.RandomPos;
+import industries.angelic.behavioral.compat.modern.goal.FollowOwnerGoal;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.FlightMotor;
+import industries.angelic.behavioral.entity.SwitchMotor;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
@@ -27,22 +42,35 @@ public final class EntityPixie extends Companion {
     private int cooldown;
     public int houseDelay;
 
-    private boolean shelter() {
-        if (houseDelay > 0) {
-            houseDelay--;
-            return false;
-        }
-        if (ticksExisted % 40 != 0 || isTamed() || getHeldItem() != null) return false;
-        int x = (int) Math.floor(posX), y = (int) Math.floor(posY), z = (int) Math.floor(posZ);
-        for (int a = x - 2; a <= x + 2; a++) for (int b = y - 3; b <= y; b++) for (int c = z - 2; c <= z + 2; c++) {
-            if (worldObj.blockExists(a, b, c) && worldObj.getBlock(a, b, c) == PixieHomes.house
-                && worldObj.getBlockMetadata(a, b, c) == 0
-                && worldObj.setBlockMetadataWithNotify(a, b, c, 1 + variant(), 3)) {
-                setDead();
-                return true;
-            }
-        }
-        return false;
+    /** Its wings have no room here, so it goes on foot. */
+    private boolean grounded;
+
+    private static final NavProfile NAV = NavProfile.MODERN_WALKER
+        .whenever(EntityPixie::flying, NavProfile.of(Free.flyer()));
+
+    public static final Behavior<EntityPixie> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityPixie>goalSelector()
+                    .add(1, "followOwner", p -> new FollowOwnerGoal<>(p, NAV, 1, 4, 2, true))
+                    .add(2, "cake", CakeGoal::new)
+                    .add(3, "escape", EscapeGoal::new)
+                    .add(4, "steal", StealGoal::new)
+                    .add(5, "shelter", ShelterGoal::new)
+                    .add(6, "flutter", FlutterGoal::new)
+                    .build(),
+                ModernGoals.controls(EntityPixie::isSitting)))
+        .walk(WalkProfile.NATURAL)
+        .motor(
+            SwitchMotor.flying(
+                EntityPixie::flying,
+                FlightMotor.Profile.thrust(.65F)
+                    .brakingVertically()))
+        .build();
+
+    private boolean flying() {
+        return !grounded && !isSitting();
     }
 
     public EntityPixie(World w) {
@@ -136,47 +164,191 @@ public final class EntityPixie extends Companion {
     }
 
     @Override
-    protected void travel(float side, float forward) {
-        if (cooldown > 0) cooldown--;
-        // Without an owner the game parses an empty id and catches the exception.
-        EntityLivingBase owner = isTamed() ? getOwner() : null;
-        if (owner != null && ticksExisted % 80 == 0 && getDistanceSqToEntity(owner) < 100)
-            owner.addPotionEffect(new PotionEffect(GIFTS[variant()].id, 100, 0, true));
-        if (isSitting()) {
-            walk(0, 0);
-            return;
-        }
-        if (owner != null && getDistanceSqToEntity(owner) > 16) {
-            seek(owner.posX, owner.boundingBox.minY + 1.5, owner.posZ, .34);
-            return;
-        }
-        EntityItem cake = food();
-        if (cake != null) {
-            if (getDistanceSqToEntity(cake) < 1.2) {
-                EntityPlayer p = eat(cake);
-                if (!isTamed() && p != null) {
-                    surrender();
-                    tame(p);
-                    stay(true);
-                }
-                heal(5);
-                glide(0, .04, 0, .5);
-            } else seek(cake.posX, cake.posY + .2, cake.posZ, .21);
-            return;
-        }
-        if (!isTamed() && (getHeldItem() != null || Config.steal && cooldown == 0)) {
-            EntityPlayer p = worldObj.getClosestPlayerToEntity(this, 10);
-            if (p != null && !p.capabilities.isCreativeMode && canEntityBeSeen(p)) {
-                if (getHeldItem() != null) {
-                    seek(2 * posX - p.posX, p.boundingBox.minY + 3, 2 * posZ - p.posZ, .27);
-                    return;
-                }
-                if (getDistanceSqToEntity(p) < 3) steal(p);
-                seek(p.posX, p.boundingBox.minY + 1.15, p.posZ, .18);
-                return;
+    public void onLivingUpdate() {
+        if (!worldObj.isRemote) {
+            if (cooldown > 0) cooldown--;
+            if (houseDelay > 0) houseDelay--;
+            // Without an owner the game parses an empty id and catches the exception.
+            if (isTamed() && ticksExisted % 80 == 0) {
+                EntityLivingBase owner = getOwner();
+                if (owner != null && getDistanceSqToEntity(owner) < 100)
+                    owner.addPotionEffect(new PotionEffect(GIFTS[variant()].id, 100, 0, true));
             }
         }
-        if (!shelter()) wander(.105, false);
+        super.onLivingUpdate();
+    }
+
+    @Override
+    protected void travel(float side, float forward) {
+        grounded = !WingSpace.canFly(this);
+        if (!flying()) {
+            walk(side, forward);
+            return;
+        }
+        motionY = limitAscent(motionY);
+        FlightMotor.travel(this);
+        fallDistance = 0;
+    }
+
+    private abstract static class PixieGoal extends ModernGoal<EntityPixie> {
+
+        PixieGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+            moveControl().stop();
+        }
+    }
+
+    private static final class CakeGoal extends PixieGoal {
+
+        CakeGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return !mob.isSitting() && mob.food() != null;
+        }
+
+        @Override
+        public void tick() {
+            EntityItem cake = mob.food();
+            if (cake == null) return;
+            if (mob.getDistanceSqToEntity(cake) >= 1.2) {
+                navigation().moveTo(cake, .6);
+                return;
+            }
+            EntityPlayer giver = mob.eat(cake);
+            if (!mob.isTamed() && giver != null) {
+                mob.surrender();
+                mob.tame(giver);
+                mob.stay(true);
+            }
+            mob.heal(5);
+        }
+    }
+
+    private abstract static class PlayerGoal extends PixieGoal {
+
+        protected EntityPlayer player;
+
+        PlayerGoal(String path) {
+            super(path);
+        }
+
+        protected abstract boolean minded();
+
+        @Override
+        public boolean canUse() {
+            player = mob.isTamed() || !minded() ? null : mob.worldObj.getClosestPlayerToEntity(mob, 10);
+            return player != null && !player.capabilities.isCreativeMode && mob.canEntityBeSeen(player);
+        }
+    }
+
+    /** Off with its loot. */
+    private static final class EscapeGoal extends PlayerGoal {
+
+        EscapeGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        protected boolean minded() {
+            return mob.getHeldItem() != null;
+        }
+
+        @Override
+        public void tick() {
+            double dx = mob.posX - player.posX, dz = mob.posZ - player.posZ,
+                away = 6 / Math.max(.1, Math.hypot(dx, dz));
+            moveControl().setWantedPosition(
+                mob.posX + dx * away,
+                Math.max(mob.posY, player.boundingBox.minY + 3),
+                mob.posZ + dz * away,
+                .75);
+        }
+    }
+
+    private static final class StealGoal extends PlayerGoal {
+
+        StealGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        protected boolean minded() {
+            return mob.getHeldItem() == null && Config.steal && mob.cooldown == 0;
+        }
+
+        @Override
+        public void tick() {
+            if (mob.getDistanceSqToEntity(player) < 3) mob.steal(player);
+            else navigation().moveTo(player.posX, player.boundingBox.minY + 1.15, player.posZ, .5);
+        }
+    }
+
+    /** A wild one moves into an empty house nearby. */
+    private static final class ShelterGoal extends ModernGoal<EntityPixie> {
+
+        private int next;
+
+        ShelterGoal(String path) {
+            super(path, NAV);
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.ticksExisted < next || mob.houseDelay > 0 || mob.isTamed() || mob.getHeldItem() != null)
+                return false;
+            next = mob.ticksExisted + 40;
+            World world = mob.worldObj;
+            int x = (int) Math.floor(mob.posX), y = (int) Math.floor(mob.posY), z = (int) Math.floor(mob.posZ);
+            for (int a = x - 2; a <= x + 2; a++) for (int b = y - 3; b <= y; b++) for (int c = z - 2; c <= z + 2; c++) {
+                if (world.blockExists(a, b, c) && world.getBlock(a, b, c) == PixieHomes.house
+                    && world.getBlockMetadata(a, b, c) == 0
+                    && world.setBlockMetadataWithNotify(a, b, c, 1 + mob.variant(), 3)) {
+                    mob.setDead();
+                    return false;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** From one spot to the next, straight through the air or on foot. */
+    private static final class FlutterGoal extends PixieGoal {
+
+        FlutterGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            return !mob.isSitting() && random().nextInt(5) == 0;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return mob.grounded ? navigation().isInProgress()
+                : moveControl().hasWanted() && !mob.isCollidedHorizontally;
+        }
+
+        @Override
+        public void start() {
+            if (mob.grounded) {
+                Vec3 spot = RandomPos.find(mob, NAV, 7, 3, RandomPos.Where.LAND);
+                if (spot != null) navigation().moveTo(spot.xCoord, spot.yCoord, spot.zCoord, 1);
+                return;
+            }
+            Vec3 look = mob.getLook(0);
+            Vec3 spot = RandomPos.hover(mob, 7, 3, look.xCoord, look.zCoord, (float) Math.PI, 4, 1);
+            if (spot != null) moveControl().setWantedPosition(spot.xCoord, spot.yCoord, spot.zCoord, .35);
+        }
     }
 
     private void steal(EntityPlayer p) {

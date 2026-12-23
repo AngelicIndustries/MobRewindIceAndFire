@@ -1,10 +1,11 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
+import java.util.UUID;
+
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.monster.EntityGolem;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.passive.EntityVillager;
@@ -16,16 +17,56 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
-import industries.angelic.behavioral.entity.MobLocomotion;
+import industries.angelic.behavioral.compat.alexsmobs.Flier;
+import industries.angelic.behavioral.compat.alexsmobs.goal.AIFlyIdle;
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.FlightMotor;
+import industries.angelic.behavioral.entity.SwitchMotor;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
-public final class EntityStymphalianBird extends EntityMob implements HitPart.BoundedOwner {
+public final class EntityStymphalianBird extends EntityMob implements HitPart.BoundedOwner, Flier {
 
-    private final AirTravel air = new AirTravel(this);
+    private static final NavProfile NAV = NavProfile.MODERN_WALKER.whenever(
+        EntityStymphalianBird::isFlying,
+        NavProfile.of(Free.flyer())
+            .direct());
+
+    public static final Behavior<EntityStymphalianBird> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityStymphalianBird>targetSelector()
+                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, true))
+                    .add(2, "players", p -> new Prey<>(p, EntityPlayer.class, 10))
+                    .add(3, "villagers", p -> new Prey<>(p, EntityVillager.class, 20))
+                    .add(4, "golems", p -> new Prey<>(p, EntityGolem.class, 20))
+                    .build(),
+                ModernGoals.<EntityStymphalianBird>goalSelector()
+                    .add(0, "flee", FleeVictorGoal::new)
+                    .add(1, "leaveWater", LeaveWaterGoal::new)
+                    .add(2, "attack", AttackGoal::new)
+                    .add(3, "flyIdle", p -> new AIFlyIdle<EntityStymphalianBird>(p, NAV, 75, 100))
+                    .build(),
+                ModernGoals.controls()))
+        .walk(WalkProfile.NATURAL)
+        .motor(
+            SwitchMotor.flying(
+                EntityStymphalianBird::isFlying,
+                FlightMotor.Profile.thrust(.7F)
+                    .brakingVertically()))
+        .build();
 
     private String victor = "";
-    private int attackTime, peck, cruise;
-    private double goalX, goalY, goalZ;
+    private EntityLivingBase scare;
+    private int timeFlying;
     private float flight, prevFlight;
 
     public EntityStymphalianBird(World w) {
@@ -34,25 +75,13 @@ public final class EntityStymphalianBird extends EntityMob implements HitPart.Bo
         wings = WingSpace.create(this);
         setSize(1.3F, 1.2F);
         experienceValue = 10;
-        tasks.addTask(3, new EntityAIWander(this, .8));
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, true));
-        targetTasks.addTask(
-            2,
-            new EntityAINearestAttackableTarget(
-                this,
-                EntityPlayer.class,
-                10,
-                true,
-                false,
-                entity -> !isVictor((EntityLivingBase) entity)));
-        targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, 20, true));
-        targetTasks.addTask(4, new EntityAINearestAttackableTarget(this, EntityGolem.class, 20, true));
     }
 
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(24);
+        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(.3);
         getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(6);
         getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(48);
     }
@@ -86,13 +115,19 @@ public final class EntityStymphalianBird extends EntityMob implements HitPart.Bo
         return 4;
     }
 
-    public boolean flying() {
+    @Override
+    public boolean isFlying() {
         return dataWatcher.getWatchableObjectByte(20) != 0;
     }
 
-    private void fly(boolean value) {
-        if (value && !WingSpace.canFly(this)) value = false;
-        dataWatcher.updateObject(20, (byte) (value ? 1 : 0));
+    @Override
+    public void setFlying(boolean value) {
+        dataWatcher.updateObject(20, (byte) (value && WingSpace.canFly(this) ? 1 : 0));
+    }
+
+    @Override
+    public int getTimeFlying() {
+        return timeFlying;
     }
 
     public float flightPose(float partial) {
@@ -115,127 +150,202 @@ public final class EntityStymphalianBird extends EntityMob implements HitPart.Bo
             mate.victor = killer.getUniqueID()
                 .toString();
             mate.setAttackTarget(null);
-            mate.flee(killer);
+            mate.scare = killer;
         }
-    }
-
-    private void flee(EntityLivingBase threat) {
-        double dx = posX - threat.posX, dz = posZ - threat.posZ;
-        double a = Math.atan2(dz, dx) + rand.nextDouble() - .5;
-        goalX = posX + Math.cos(a) * 18;
-        goalY = posY + 5;
-        goalZ = posZ + Math.sin(a) * 18;
-        cruise = 75;
-        fly(true);
-        attackTime = peck = 0;
-    }
-
-    private void flight(double x, double y, double z, double speed, boolean turn) {
-        if (!WingSpace.canFly(this)) {
-            fly(false);
-            cruise = 0;
-            attackTime = 0;
-            motionY = Math.min(0, motionY);
-            if (onGround && ticksExisted % 10 == 0) getNavigator().tryMoveToXYZ(x, posY, z, 1);
-            super.moveEntityWithHeading(moveStrafing, moveForward);
-            return;
-        }
-        double dx = x - posX, dy = y - posY, dz = z - posZ;
-        double factor = speed / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        air.approach(dx * factor, dy * factor, dz * factor, .25);
-        if (turn && dx * dx + dz * dz > .04) {
-            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-            rotationYaw += MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(yaw - rotationYaw), -15, 15);
-        }
-        rotationYawHead = renderYawOffset = rotationYaw;
-        air.move();
     }
 
     @Override
     public void onLivingUpdate() {
         super.onLivingUpdate();
+        timeFlying = isFlying() ? timeFlying + 1 : 0;
         prevFlight = flight;
-        flight = MathHelper.clamp_float(flight + (flying() ? .1F : -.1F), 0, 1);
+        flight = MathHelper.clamp_float(flight + (isFlying() ? .1F : -.1F), 0, 1);
     }
 
     @Override
     public void moveEntityWithHeading(float side, float forward) {
-        if (worldObj.isRemote) {
-            MobLocomotion.updateHorizontalGait(this);
-            return;
+        if (!worldObj.isRemote && isFlying() && !WingSpace.canFly(this)) setFlying(false);
+        if (worldObj.isRemote || !isFlying()) super.moveEntityWithHeading(side, forward);
+        else {
+            FlightMotor.travel(this);
+            fallDistance = 0;
         }
-        if (!victor.isEmpty() && ticksExisted % 20 == 0) {
-            for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(14, 10, 14))) {
-                EntityLivingBase v = (EntityLivingBase) o;
-                if (isVictor(v) && v.isEntityAlive() && canEntityBeSeen(v)) {
-                    flee(v);
-                    break;
-                }
+    }
+
+    private static final class Prey<T extends EntityLivingBase>
+        extends TargetGoals.NearestAttackable<EntityStymphalianBird, T> {
+
+        Prey(String path, Class<T> type, int interval) {
+            super(path, NAV, type, interval, true, prey -> true);
+        }
+
+        @Override
+        protected boolean canAttack(EntityLivingBase prey) {
+            return !mob.isVictor(prey) && super.canAttack(prey);
+        }
+    }
+
+    /** Birds that saw one of theirs killed fly off from whoever did it, then and whenever they meet again. */
+    private static final class FleeVictorGoal extends ModernGoal<EntityStymphalianBird> {
+
+        private int nextLook, until;
+        private double x, y, z;
+
+        FleeVictorGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.scare == null && !mob.victor.isEmpty() && mob.ticksExisted >= nextLook) {
+                nextLook = mob.ticksExisted + 20;
+                EntityLivingBase victor = victor();
+                if (victor != null && victor.isEntityAlive()
+                    && mob.boundingBox.expand(14, 10, 14)
+                        .intersectsWith(victor.boundingBox)
+                    && mob.canEntityBeSeen(victor)) mob.scare = victor;
             }
+            return mob.scare != null;
         }
-        EntityLivingBase prey = getAttackTarget();
-        if (prey != null && (!prey.isEntityAlive() || prey instanceof EntityStymphalianBird
-            || isVictor(prey)
-            || prey instanceof EntityPlayer p && p.capabilities.disableDamage)) {
-            setAttackTarget(null);
-            prey = null;
+
+        /** Nearly always a player, whom the world finds without a search. */
+        private EntityLivingBase victor() {
+            UUID id = UUID.fromString(mob.victor);
+            EntityPlayer player = mob.worldObj.func_152378_a(id);
+            if (player != null) return player;
+            for (Object o : mob.worldObj
+                .getEntitiesWithinAABB(EntityLiving.class, mob.boundingBox.expand(14, 10, 14))) {
+                EntityLiving other = (EntityLiving) o;
+                if (id.equals(other.getUniqueID())) return other;
+            }
+            return null;
         }
-        if (peck > 0) peck--;
-        if (cruise > 0) {
-            cruise--;
-            flight(goalX, goalY, goalZ, .37, true);
-            return;
+
+        @Override
+        public boolean canContinueToUse() {
+            return mob.ticksExisted < until;
         }
-        if (prey != null) {
-            double d = getDistanceSqToEntity(prey);
-            faceEntity(prey, 60, 40);
-            if (attackTime == 0 && d > 3 && d < 225 && canEntityBeSeen(prey)) attackTime = 30;
-            if (attackTime > 0) {
-                fly(true);
-                int tick = 31 - attackTime--;
-                if ((tick == 7 || tick == 14) && canEntityBeSeen(prey) && d < 400) {
-                    playSound(sound("attack"), 1, 1);
-                    swingItem();
+
+        @Override
+        public void start() {
+            double away = Math.atan2(mob.posZ - mob.scare.posZ, mob.posX - mob.scare.posX) + random().nextDouble() - .5;
+            mob.scare = null;
+            mob.setAttackTarget(null);
+            x = mob.posX + Math.cos(away) * 25;
+            y = mob.posY + 5;
+            z = mob.posZ + Math.sin(away) * 25;
+            until = mob.ticksExisted + 75;
+            mob.setFlying(true);
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+            moveControl().stop();
+        }
+
+        @Override
+        public void tick() {
+            if (!mob.isFlying()) mob.setFlying(true);
+            navigation().moveTo(x, y, z, 1);
+        }
+    }
+
+    private static final class LeaveWaterGoal extends ModernGoal<EntityStymphalianBird> {
+
+        LeaveWaterGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.isInWater();
+        }
+
+        @Override
+        public void tick() {
+            if (!mob.isFlying()) mob.setFlying(true);
+            if (mob.isFlying()) moveControl().setWantedPosition(mob.posX, mob.posY + 3, mob.posZ, .8);
+            else jumpControl().jump();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+    }
+
+    /** Hovers level with its prey to shed two volleys of feathers, closes in and pecks. */
+    private static final class AttackGoal extends ModernGoal<EntityStymphalianBird> {
+
+        private static final int VOLLEY = 30, PECK = 20;
+        private static final double REACH = 3;
+        private int volley, peck;
+        private double x, z;
+
+        AttackGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase prey = mob.getAttackTarget();
+            return prey != null && prey.isEntityAlive() && !mob.isVictor(prey);
+        }
+
+        @Override
+        public void start() {
+            volley = peck = 0;
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+            moveControl().stop();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase prey = mob.getAttackTarget();
+            if (prey == null) return;
+            lookControl().setLookAt(prey, 60, 40);
+            if (peck > 0) peck--;
+            double distance = mob.getDistanceSqToEntity(prey);
+            if (volley == 0 && distance >= REACH && distance < 225 && mob.canEntityBeSeen(prey)) {
+                volley = VOLLEY;
+                x = mob.posX;
+                z = mob.posZ;
+            }
+            if (volley > 0) {
+                int tick = VOLLEY + 1 - volley--;
+                if (!mob.isFlying()) mob.setFlying(true);
+                if (mob.isFlying()) moveControl().setWantedPosition(x, prey.posY + 2.5, z, .4);
+                if ((tick == 7 || tick == 14) && distance < 400 && mob.canEntityBeSeen(prey)) {
+                    mob.playSound(mob.sound("attack"), 1, 1);
+                    mob.swingItem();
                     for (int i = 0; i < 4; i++)
-                        worldObj.spawnEntityInWorld(new EntityStymphalianFeather(this, prey, i % 2 == 0 ? 1 : -1));
+                        mob.worldObj.spawnEntityInWorld(new EntityStymphalianFeather(mob, prey, i % 2 == 0 ? 1 : -1));
                 }
-                flight(posX, prey.posY + 2.5, posZ, .15, false);
                 return;
             }
-            if (d < 3) {
+            if (distance < REACH) {
+                if (mob.onGround) mob.setFlying(false);
                 if (peck == 0) {
-                    swingItem();
-                    peck = 20;
+                    mob.swingItem();
+                    peck = PECK;
                 }
-                if (peck == 13 && canEntityBeSeen(prey)) attackEntityAsMob(prey);
-            } else {
-                fly(true);
-                flight(prey.posX, prey.posY + 1, prey.posZ, .35, false);
-                return;
-            }
-        } else {
-            attackTime = 0;
-            if (onGround && rand.nextInt(150) == 0) {
-                goalX = posX + rand.nextInt(25) - 12;
-                goalY = posY + 4 + rand.nextInt(5);
-                goalZ = posZ + rand.nextInt(25) - 12;
-                cruise = 50;
-                fly(true);
-                if (flying()) motionY = .25;
-                else cruise = 0;
-            }
+                if (peck == 13 && mob.canEntityBeSeen(prey)) mob.attackEntityAsMob(prey);
+            } else if (!mob.isFlying()) mob.setFlying(true);
+            navigation().moveTo(prey.posX, prey.posY + (mob.isFlying() ? .5 : 0), prey.posZ, 1);
         }
-        if (isInWater()) {
-            fly(true);
-            flight(posX, posY + 2, posZ, .3, false);
-            return;
-        }
-        if (flying() && !onGround) {
-            flight(posX, posY - 1, posZ, .18, false);
-            return;
-        }
-        if (onGround) fly(false);
-        super.moveEntityWithHeading(side, forward);
     }
 
     private String sound(String kind) {
@@ -275,14 +385,14 @@ public final class EntityStymphalianBird extends EntityMob implements HitPart.Bo
     @Override
     public void writeEntityToNBT(NBTTagCompound n) {
         super.writeEntityToNBT(n);
-        n.setBoolean("Flying", flying());
+        n.setBoolean("Flying", isFlying());
         n.setString("VictorUUID", victor);
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound n) {
         super.readEntityFromNBT(n);
-        fly(n.getBoolean("Flying"));
+        setFlying(n.getBoolean("Flying"));
         victor = n.getString("VictorUUID");
     }
 

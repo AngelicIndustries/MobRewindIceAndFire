@@ -1,11 +1,11 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.EnumSet;
+
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.entity.player.EntityPlayer;
@@ -13,22 +13,58 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.Flag;
+import industries.angelic.behavioral.compat.modern.ModernGoal;
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.FlightMotor;
 import industries.angelic.behavioral.entity.MobLocomotion;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityGhost extends EntityMob {
 
-    private final AirTravel air = new AirTravel(this);
+    /** Through walls and straight at things: it has nothing to find a way around. */
+    private static final NavProfile NAV = NavProfile.of(Free.flyer())
+        .direct();
 
-    private int phase, windup;
-    private EntityLivingBase quarry;
-    private double x, y, z;
+    public static final Behavior<EntityGhost> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityGhost>targetSelector()
+                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .add(
+                        2,
+                        "players",
+                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityPlayer.class, 10, false, e -> true))
+                    .add(
+                        3,
+                        "villagers",
+                        p -> new TargetGoals.NearestAttackable<>(p, NAV, EntityVillager.class, 20, false, e -> true))
+                    .build(),
+                ModernGoals.<EntityGhost>goalSelector()
+                    .add(1, "haunt", HauntGoal::new)
+                    .add(2, "drift", DriftGoal::new)
+                    .build(),
+                ModernGoals.controls(ghost -> ghost.fade() > 0, .3)))
+        .motor(
+            FlightMotor.of(
+                FlightMotor.Profile.thrust(.75F)
+                    .brakingVertically()
+                    .withTurnRate(45)))
+        .build();
+
     private boolean fromChest;
 
     public EntityGhost(World w) {
@@ -36,9 +72,6 @@ public final class EntityGhost extends EntityMob {
         setSize(.8F, 1.9F);
         isImmuneToFire = true;
         noClip = true;
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
-        targetTasks.addTask(2, new EntityAINearestAttackableTarget(this, EntityPlayer.class, 10, false));
-        targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, 20, false));
     }
 
     @Override
@@ -128,19 +161,14 @@ public final class EntityGhost extends EntityMob {
         return super.attackEntityFrom(src, amount);
     }
 
-    private void glide(double tx, double ty, double tz, double speed) {
-        double dx = tx - posX, dy = ty - posY, dz = tz - posZ;
-        double factor = speed / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        air.approach(dx * factor, dy * factor, dz * factor, .25);
-        air.move();
+    @Override
+    public void onLivingUpdate() {
+        if (!worldObj.isRemote) fadeByDay();
+        super.onLivingUpdate();
     }
 
-    @Override
-    public void moveEntityWithHeading(float side, float forward) {
-        if (worldObj.isRemote) {
-            MobLocomotion.updateHorizontalGait(this);
-            return;
-        }
+    /** Daylight on open ground has it fade away and stand still until dusk. */
+    private void fadeByDay() {
         if (!fromChest && worldObj.isDaytime()
             && worldObj.canBlockSeeTheSky(
                 MathHelper.floor_double(posX),
@@ -149,70 +177,129 @@ public final class EntityGhost extends EntityMob {
             dataWatcher.updateObject(21, (byte) Math.min(100, fade() + 1));
             if (fade() == 100) setInvisible(true);
             setAttackTarget(null);
-            quarry = null;
-            motionX = motionY = motionZ = 0;
-            return;
-        }
-        if (fade() > 0) {
+        } else if (fade() > 0) {
             dataWatcher.updateObject(21, (byte) 0);
             setInvisible(isPotionActive(Potion.invisibility));
         }
-        EntityLivingBase target = getAttackTarget();
-        if (target != null
-            && (!target.isEntityAlive() || target instanceof EntityPlayer p && p.capabilities.disableDamage
-                || getDistanceSqToEntity(target) > 4096)) {
-            setAttackTarget(null);
-            target = null;
+    }
+
+    @Override
+    public void moveEntityWithHeading(float side, float forward) {
+        if (worldObj.isRemote) MobLocomotion.updateHorizontalGait(this);
+        else FlightMotor.travel(this);
+    }
+
+    private static final class DriftGoal extends ModernGoal<EntityGhost> {
+
+        private int until;
+        private double x, y, z;
+
+        DriftGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE));
         }
-        if (quarry != target) {
-            quarry = target;
-            phase = windup = 0;
+
+        @Override
+        public boolean canUse() {
+            return mob.getAttackTarget() == null && mob.fade() == 0;
         }
-        if (target == null) {
-            if (phase-- <= 0) {
-                phase = 40 + rand.nextInt(40);
-                x = (hasHome() ? getHomePosition().posX : posX) + rand.nextInt(13) - 6;
-                z = (hasHome() ? getHomePosition().posZ : posZ) + rand.nextInt(13) - 6;
-                y = (hasHome() ? getHomePosition().posY + 1 : posY) + rand.nextDouble() * 2;
-                y = Math.min(
-                    y,
-                    Math.max(
-                        posY,
-                        worldObj.getHeightValue(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)) + 2));
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse() && mob.ticksExisted < until;
+        }
+
+        @Override
+        public void start() {
+            until = mob.ticksExisted + 40 + random().nextInt(40);
+            boolean home = mob.hasHome();
+            ChunkCoordinates at = home ? mob.getHomePosition() : null;
+            x = (home ? at.posX : mob.posX) + random().nextInt(13) - 6;
+            z = (home ? at.posZ : mob.posZ) + random().nextInt(13) - 6;
+            double ground = mob.worldObj
+                .getHeightValue(MathHelper.floor_double(mob.posX), MathHelper.floor_double(mob.posZ)) + 2;
+            y = Math.min((home ? at.posY + 1 : mob.posY) + random().nextDouble() * 2, Math.max(mob.posY, ground));
+            moveControl().setWantedPosition(x, y, z, .25);
+        }
+    }
+
+    /** Appears before its victim's eyes, howls and charges, over and over. */
+    private static final class HauntGoal extends ModernGoal<EntityGhost> {
+
+        private static final int APPROACH = 45, CHARGE = 54;
+        private EntityLivingBase victim;
+        private boolean charging;
+        private int left, windup;
+        private double x, y, z;
+
+        HauntGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase target = mob.getAttackTarget();
+            return target != null && target.isEntityAlive() && mob.fade() == 0;
+        }
+
+        @Override
+        public void start() {
+            victim = null;
+        }
+
+        @Override
+        public void stop() {
+            victim = null;
+            moveControl().stop();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        private void approach() {
+            Vec3 look = victim.getLookVec();
+            x = victim.posX + look.xCoord * 5;
+            y = victim.posY + 1;
+            z = victim.posZ + look.zCoord * 5;
+            left = APPROACH;
+            charging = false;
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase target = mob.getAttackTarget();
+            if (target == null) return;
+            if (victim != target) {
+                victim = target;
+                windup = 0;
+                approach();
             }
-            glide(x, y, z, .095);
-            return;
-        }
-        faceEntity(target, 45, 25);
-        rotationYawHead = renderYawOffset = rotationYaw;
-        if (phase <= 0) {
-            Vec3 look = target.getLookVec();
-            x = target.posX + look.xCoord * 5;
-            y = target.posY + 1;
-            z = target.posZ + look.zCoord * 5;
-            phase = 100;
-        }
-        if (phase > 55 && getDistanceSq(x, y, z) > 4) {
-            phase--;
-            glide(x, y, z, .35);
-            return;
-        }
-        if (phase >= 55) {
-            phase = 54;
-            if (color() != -1 && rand.nextInt(3) == 0) playSound(sound("jumpscare"), .8F, 1);
-        }
-        phase--;
-        glide(target.posX, target.posY + .25, target.posZ, .4);
-        if (windup == 0 && getDistanceSqToEntity(target) < 1.96) {
-            swingItem();
-            windup = 4;
-        }
-        if (windup > 0 && --windup == 0) {
-            if (getDistanceSqToEntity(target) < 1.96) {
-                playSound(sound("attack"), 1, 1);
-                attackEntityAsMob(target);
+            lookControl().setLookAt(victim, 45, 25);
+            if (!charging && (--left <= 0 || mob.getDistanceSq(x, y, z) <= 4)) {
+                charging = true;
+                left = CHARGE;
+                if (mob.color() != -1 && random().nextInt(3) == 0) mob.playSound(mob.sound("jumpscare"), .8F, 1);
             }
-            phase = 0;
+            if (!charging) {
+                moveControl().setWantedPosition(x, y, z, .85);
+                return;
+            }
+            moveControl().setWantedPosition(victim.posX, victim.posY + .25, victim.posZ, 1);
+            boolean near = mob.getDistanceSqToEntity(victim) < 1.96;
+            if (windup == 0 && near) {
+                mob.swingItem();
+                windup = 4;
+            } else if (windup > 0 && --windup == 0) {
+                if (near) {
+                    mob.playSound(mob.sound("attack"), 1, 1);
+                    mob.attackEntityAsMob(victim);
+                }
+                left = 0;
+            }
+            if (--left <= 0) approach();
         }
     }
 

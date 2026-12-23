@@ -4,11 +4,6 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIAvoidEntity;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtByTarget;
-import net.minecraft.entity.ai.EntityAIOwnerHurtTarget;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
@@ -17,36 +12,66 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.AvoidEntityGoal;
+import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Habitat;
 
 public final class EntityAmphithere extends Mount {
 
+    public static final Behavior<EntityAmphithere> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityAmphithere>targetSelector()
+                    .add(1, "ownerHurtBy", p -> new TargetGoals.OwnerHurtBy<>(p, NAV))
+                    .add(2, "ownerHurt", p -> new TargetGoals.OwnerHurt<>(p, NAV))
+                    .add(3, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .build(),
+                ModernGoals.<EntityAmphithere>goalSelector()
+                    .add(0, "float", p -> new FloatGoal<>(p, NAV))
+                    .add(0, "shotDown", ShotDownGoal::new)
+                    .add(1, "stay", MountGoals.Stay::new)
+                    .add(2, "court", MountGoals.Court::new)
+                    .add(3, "attack", AttackGoal::new)
+                    .add(
+                        4,
+                        "shy",
+                        p -> ModernGoals.onlyWhen(
+                            a -> !a.isTamed() && !a.airborne() && a.riddenByEntity == null,
+                            new AvoidEntityGoal<>(p, NAV, EntityPlayer.class, 24, .8, 1.8)))
+                    .add(5, "follow", FollowGoal::new)
+                    .add(6, "fly", CircleGoal::new)
+                    .add(7, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
+                    .build(),
+                ModernGoals.controls(a -> a.rider() != null, .2)))
+        .walk(WalkProfile.NATURAL)
+        .motor(SwitchMotor.flying(Mount::airborne, FLIGHT))
+        .rotationOwnedByMobWhile(Mount::carried)
+        .build();
+
     private final PetOrders orders = new PetOrders(this, false);
-    private int ridingTime, cooldown, bite, attackDelay;
+    private int ridingTime, cooldown, bite;
     private boolean falling;
     private String trainer = "";
 
     public EntityAmphithere(World world) {
         super(world, "amphithere", 2.5F, 1.25F, 5);
-        tasks.addTask(2, new EntityAIAvoidEntity(this, EntityPlayer.class, 24, .8, 1.8) {
-
-            @Override
-            public boolean shouldExecute() {
-                return !isTamed() && !airborne() && riddenByEntity == null && super.shouldExecute();
-            }
-        });
-        tasks.addTask(4, new EntityAIWander(this, .8));
-        targetTasks.addTask(1, new EntityAIOwnerHurtByTarget(this));
-        targetTasks.addTask(2, new EntityAIOwnerHurtTarget(this));
-        targetTasks.addTask(3, new EntityAIHurtByTarget(this, false));
     }
 
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(50);
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
     }
 
     @Override
@@ -134,7 +159,6 @@ public final class EntityAmphithere extends Mount {
             stay(false);
             if (orders.mode == PetOrders.SIT) orders.mode = PetOrders.WANDER;
             setAttackTarget(null);
-            getNavigator().clearPathEntity();
             p.mountEntity(this);
         }
         return true;
@@ -170,102 +194,138 @@ public final class EntityAmphithere extends Mount {
     @Override
     protected void travel(float side, float forward) {
         if (cooldown > 0) cooldown--;
-        if (attackDelay > 0) attackDelay--;
         if (!isTamed() && riddenByEntity instanceof EntityPlayer student) train(student);
         else if (ridingTime > 0) {
             ridingTime = bite = 0;
             trainer = "";
         }
-        if (falling) {
-            if (!onGround && !isInWater()) {
-                glide(motionX * .75, -.8, motionZ * .75, .4);
-                return;
-            }
-            falling = false;
-            cooldown = isTamed() ? 50 : 12000;
-            fly(false);
-        }
-        if (onGround && motionY <= 0) fly(false);
         EntityPlayer p = rider();
-        if (p != null) {
-            if (climb() > 0) fly(true);
-            if (airborne()) steer(p, .68);
-            else {
-                rotationYaw = rotationYawHead = renderYawOffset = p.rotationYaw;
-                setAIMoveSpeed(.25F);
-                walk(p.moveStrafing * .5F, p.moveForward);
-            }
+        if (p == null || falling) {
+            touchDown();
+            cruise(side, forward);
             return;
         }
-        if (isSitting()) {
-            getNavigator().clearPathEntity();
-            setAttackTarget(null);
-            if (airborne()) glide(0, -.2, 0, .35);
-            else walk(0, 0);
-            return;
+        if (climb() > 0) fly(true);
+        else touchDown();
+        if (airborne()) steer(p, .68);
+        else {
+            rotationYaw = rotationYawHead = renderYawOffset = p.rotationYaw;
+            setAIMoveSpeed(.25F);
+            walk(p.moveStrafing * .5F, p.moveForward);
         }
-        if (isInLove() && airborne()) {
-            glide(0, -.2, 0, .35);
-            return;
+    }
+
+    /** Shot out of the air, it drops and won't fly again for a while. */
+    private static final class ShotDownGoal extends MountGoals.MountGoal<EntityAmphithere> {
+
+        ShotDownGoal(String path) {
+            super(path);
         }
-        if (courting()) return;
-        EntityLivingBase target = getAttackTarget();
-        if (target != null) {
-            double distance = getDistanceSqToEntity(target);
-            if (!target.isEntityAlive() || target == getOwner()
-                || target == riddenByEntity
-                || distance > 1024
-                || isChild()
-                || target instanceof EntityPlayer pl && pl.capabilities.disableDamage) setAttackTarget(null);
-            else {
-                if (distance < 7 && attackDelay == 0 && canEntityBeSeen(target)) {
-                    swingItem();
-                    target.attackEntityFrom(DamageSource.causeMobDamage(this), 7);
-                    if (rand.nextInt(3) == 0) {
-                        target.addVelocity((target.posX - posX) * .38, .4, (target.posZ - posZ) * .38);
-                        playSound(sound("gust"), 1, 1);
-                    } else playSound(sound("bite"), 1, 1);
-                    attackDelay = 20;
-                }
-                if (airborne()) seek(target.posX, target.posY + .5, target.posZ, .39);
-                else {
-                    if (ticksExisted % 10 == 0) getNavigator().tryMoveToEntityLiving(target, 1.25);
-                    walk(side, forward);
-                }
+
+        @Override
+        public boolean canUse() {
+            return mob.falling;
+        }
+
+        @Override
+        public boolean isInterruptable() {
+            return false;
+        }
+
+        @Override
+        public void tick() {
+            if (mob.airborne() && !mob.onGround && !mob.isInWater()) {
+                moveControl().launch(mob.motionX, Math.max(-.8, mob.motionY - .25), mob.motionZ);
                 return;
             }
+            mob.falling = false;
+            mob.cooldown = mob.isTamed() ? 50 : 12000;
+            mob.fly(false);
         }
-        EntityLivingBase owner = orders.mode == PetOrders.FOLLOW ? getOwner() : null;
-        if (owner != null && getDistanceSqToEntity(owner) > 16 && !isChild()) {
-            fly(true);
-            if (airborne()) seek(owner.posX, owner.posY + 2, owner.posZ, .45);
-            else {
-                if (ticksExisted % 10 == 0) getNavigator().tryMoveToEntityLiving(owner, 1.2);
-                walk(side, forward);
+    }
+
+    private static final class AttackGoal extends MountGoals.MountGoal<EntityAmphithere> {
+
+        private int nextHit;
+
+        AttackGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public boolean canUse() {
+            EntityLivingBase target = mob.getAttackTarget();
+            return target != null && target.isEntityAlive()
+                && !mob.isChild()
+                && target != mob.getOwner()
+                && target != mob.riddenByEntity
+                && mob.getDistanceSqToEntity(target) <= 1024
+                && !(target instanceof EntityPlayer player && player.capabilities.disableDamage);
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase target = mob.getAttackTarget();
+            if (target == null) return;
+            lookControl().setLookAt(target, 30, 30);
+            if (mob.getDistanceSqToEntity(target) < 7 && mob.ticksExisted >= nextHit && mob.canEntityBeSeen(target)) {
+                nextHit = mob.ticksExisted + 20;
+                mob.swingItem();
+                target.attackEntityFrom(DamageSource.causeMobDamage(mob), 7);
+                if (random().nextInt(3) == 0) {
+                    target.addVelocity((target.posX - mob.posX) * .38, .4, (target.posZ - mob.posZ) * .38);
+                    mob.playSound(mob.sound("gust"), 1, 1);
+                } else mob.playSound(mob.sound("bite"), 1, 1);
             }
-            return;
+            if (mob.airborne()) go(target.posX, target.posY + .5, target.posZ, .39);
+            else navigation().moveTo(target, 1.25);
         }
-        if (!airborne() && !isChild()
-            && cooldown == 0
-            && riddenByEntity == null
-            && (isInWater() || onGround && rand.nextInt(200) == 0)) {
-            fly(true);
-            goalTime = 28;
-            goalX = posX;
-            goalZ = posZ;
-            goalY = posY + 6;
-            if (airborne()) motionY = .25;
+    }
+
+    private static final class FollowGoal extends MountGoals.MountGoal<EntityAmphithere> {
+
+        FollowGoal(String path) {
+            super(path);
         }
-        if (airborne()) {
-            if (orders.home != null && owner == null) {
-                double phase = ticksExisted * .022;
-                seek(
-                    orders.home.posX + 9 * Math.cos(phase),
-                    orders.home.posY + 6,
-                    orders.home.posZ + 9 * Math.sin(phase),
-                    .27);
-            } else wander(.27, false);
-        } else walk(side, forward);
+
+        @Override
+        public boolean canUse() {
+            if (mob.orders.mode != PetOrders.FOLLOW || mob.isChild()) return false;
+            EntityLivingBase owner = mob.getOwner();
+            return owner != null && mob.getDistanceSqToEntity(owner) > 16;
+        }
+
+        @Override
+        public void tick() {
+            EntityLivingBase owner = mob.getOwner();
+            if (owner == null) return;
+            lookControl().setLookAt(owner, 30, 30);
+            if (!mob.airborne()) mob.fly(true);
+            if (mob.airborne()) go(owner.posX, owner.posY + 2, owner.posZ, .45);
+            else navigation().moveTo(owner, 1.2);
+        }
+    }
+
+    /** Wanders the air, or circles over its home. */
+    private static final class CircleGoal extends MountGoals.IdleFlight<EntityAmphithere> {
+
+        CircleGoal(String path) {
+            super(path, 200, 600, 600, .27, a -> a.cooldown == 0 && a.riddenByEntity == null);
+        }
+
+        @Override
+        protected boolean orbits() {
+            net.minecraft.util.ChunkCoordinates home = mob.orders.home;
+            if (home == null || mob.orders.mode == PetOrders.FOLLOW && mob.getOwner() != null) return false;
+            double phase = mob.ticksExisted * .022;
+            go(home.posX + 9 * Math.cos(phase), home.posY + 6, home.posZ + 9 * Math.sin(phase), .27);
+            return true;
+        }
     }
 
     @Override

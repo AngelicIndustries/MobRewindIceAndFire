@@ -121,7 +121,7 @@ final class RoyalFlight {
 
     void cruise() {
         if (partner != null) {
-            steer(partner.posX, partner.posY, partner.posZ);
+            royal.fly(partner.posX, partner.posY, partner.posZ);
             return;
         }
         if (!centered) {
@@ -136,13 +136,6 @@ final class RoyalFlight {
         double z = (hive == null ? centerZ : hive.z) + Math.cos(angle) * radius;
         double y = royal.worldObj
             .getHeightValue(MathHelper.floor_double(royal.posX), MathHelper.floor_double(royal.posZ)) + 4;
-        steer(x, y, z);
-    }
-
-    private void steer(double x, double y, double z) {
-        double dx = x - royal.posX, dy = y - royal.posY, dz = z - royal.posZ;
-        double force = .06 / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        royal.airTravel.accelerate(dx * force, dy * force, dz * force);
-        royal.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        royal.fly(x, y, z);
     }
 }

@@ -4,12 +4,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.ai.EntityAIAttackOnCollide;
-import net.minecraft.entity.ai.EntityAIHurtByTarget;
-import net.minecraft.entity.ai.EntityAIMoveTowardsRestriction;
-import net.minecraft.entity.ai.EntityAINearestAttackableTarget;
-import net.minecraft.entity.ai.EntityAISwimming;
-import net.minecraft.entity.ai.EntityAIWander;
 import net.minecraft.entity.boss.EntityDragonPart;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.monster.IMob;
@@ -22,10 +16,50 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.MeleeAttackGoal;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
+import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.core.motion.WalkProfile;
+import industries.angelic.behavioral.core.node.Nodes;
+import industries.angelic.behavioral.entity.Behavior;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityHydra extends EntityMob implements HitPart.Owner {
+
+    private static final NavProfile NAV = NavProfile.MODERN_WALKER;
+
+    public static final Behavior<EntityHydra> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityHydra>targetSelector()
+                    .add(1, "hurtBy", p -> new TargetGoals.HurtBy<>(p, NAV, false))
+                    .add(
+                        2,
+                        "prey",
+                        p -> new TargetGoals.NearestAttackable<>(
+                            p,
+                            NAV,
+                            EntityLivingBase.class,
+                            10,
+                            true,
+                            e -> !(e instanceof IMob)))
+                    .build(),
+                ModernGoals.<EntityHydra>goalSelector()
+                    .add(1, "float", p -> new FloatGoal<>(p, NAV))
+                    .add(2, "attack", p -> new MeleeAttackGoal<>(p, NAV, 1, true))
+                    .add(3, "home", p -> new HomeGoal<>(p, NAV))
+                    .add(4, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
+                    .build(),
+                ModernGoals.controls()))
+        .walk(WalkProfile.NATURAL)
+        // Its necks turn it only as far as the walls let them.
+        .rotationOwnedByMob()
+        .build();
 
     public static final int MAX_HEADS = 9;
     // Forge assigns the part IDs once at spawn. Keep all slots allocated across head changes.
@@ -42,20 +76,6 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
         experienceValue = 30;
         ignoreFrustumCheck = true;
         for (int i = 0; i < parts.length; i++) parts[i] = new Part(this, i);
-        tasks.addTask(1, new EntityAISwimming(this));
-        tasks.addTask(2, new EntityAIAttackOnCollide(this, 1, true));
-        tasks.addTask(3, new EntityAIMoveTowardsRestriction(this, 1));
-        tasks.addTask(4, new EntityAIWander(this, .8));
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
-        targetTasks.addTask(
-            2,
-            new EntityAINearestAttackableTarget(
-                this,
-                EntityLivingBase.class,
-                10,
-                true,
-                false,
-                e -> !(e instanceof IMob)));
     }
 
     @Override

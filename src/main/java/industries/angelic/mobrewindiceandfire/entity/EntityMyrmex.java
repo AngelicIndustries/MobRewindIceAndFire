@@ -29,6 +29,8 @@ import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraftforge.common.BiomeDictionary;
 
+import industries.angelic.behavioral.core.motion.Move;
+import industries.angelic.behavioral.entity.SteerMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.MyrmexItems;
@@ -121,6 +123,8 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
     private EntityPlayer customer;
     private MerchantRecipeList offers;
     final RoyalFlight flight;
+    // It crawls on walls with Nimble Spiders through vanilla's AI helpers, so only its flight is Behavioral's.
+    private final SteerMotor wingbeat = new SteerMotor(this, SteerMotor.Profile.FLYER);
     boolean founding;
     private EntityItem gathering;
     private EntityLivingBase striking;
@@ -132,7 +136,6 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
         this.caste = caste;
         targets = CreatureParts.create(this);
         wings = WingSpace.create(this);
-        airTravel = wings == null ? null : new AirTravel(this);
         flight = caste == Caste.ROYAL ? new RoyalFlight(this) : null;
         stepHeight = 1;
         experienceValue = 4 + caste.rank * 5;
@@ -550,10 +553,12 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             z = (hive == null ? posZ : hive.z) + Math.cos(angle) * 9;
             y = worldObj.getHeightValue(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)) + 4;
         }
-        double dx = x - posX, dy = y - posY, dz = z - posZ,
-            force = .06 / Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
-        airTravel.accelerate(dx * force, dy * force, dz * force);
-        rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        fly(x, y, z);
+    }
+
+    void fly(double x, double y, double z) {
+        double pace = .33 / getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
+        wingbeat.commit(Move.toward(x, y, z, (float) pace));
     }
 
     @Override
@@ -564,7 +569,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
 
     @Override
     public void moveEntityWithHeading(float side, float forward) {
-        if (!worldObj.isRemote && flying() && (airTravel == null || !WingSpace.canFly(this))) {
+        if (!worldObj.isRemote && flying() && (wings == null || !WingSpace.canFly(this))) {
             dataWatcher.updateObject(22, (byte) 0);
             motionY = Math.min(0, motionY);
         }
@@ -575,7 +580,8 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             return;
         }
         if (!worldObj.isRemote) {
-            AirTravel.move(this);
+            moveEntity(motionX, motionY, motionZ);
+            fallDistance = 0;
             motionX *= .82;
             motionY *= .82;
             motionZ *= .82;
@@ -724,7 +730,6 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
     }
 
     final WingSpace wings;
-    final AirTravel airTravel;
     private final CreatureParts targets;
 
     @Override

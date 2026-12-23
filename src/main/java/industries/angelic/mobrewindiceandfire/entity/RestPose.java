@@ -4,6 +4,9 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 
+import industries.angelic.behavioral.entity.Brain;
+import industries.angelic.behavioral.host.Hosts;
+
 /** Notices when a body stands exactly as it last did, so its rig need not be posed again. */
 final class RestPose {
 
@@ -41,9 +44,16 @@ final class RestPose {
         return false;
     }
 
-    /** Idle sway moves the parts by a few centimeters. On the server, follow it every fourth tick. */
-    static boolean skips(EntityLiving mob) {
-        return !mob.worldObj.isRemote && mob.getAttackTarget() == null
-            && (mob.ticksExisted + mob.getEntityId()) % 4 != 0;
+    /**
+     * Whether the server leaves the parts where they are this tick. Idle sway moves them by a few centimeters, so it is
+     * followed every fourth tick, a stroll every other one, and a mob far from every player is posed as often as it
+     * thinks.
+     */
+    static boolean skips(EntityLiving mob, boolean resting) {
+        if (mob.worldObj.isRemote) return false;
+        Brain<?> brain = Hosts.brainOf(mob);
+        int every = brain == null ? 1 : brain.detail().interval;
+        if (mob.getAttackTarget() == null && mob.riddenByEntity == null) every = Math.max(every, resting ? 4 : 2);
+        return (mob.ticksExisted + mob.getEntityId()) % every != 0;
     }
 }

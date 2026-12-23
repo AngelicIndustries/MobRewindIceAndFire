@@ -14,10 +14,22 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
+import industries.angelic.behavioral.core.nav.Free;
+import industries.angelic.behavioral.entity.FlightMotor;
+import industries.angelic.behavioral.entity.SteerMotor;
+import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
 
 public abstract class Mount extends Companion {
+
+    static final NavProfile NAV = NavProfile.MODERN_WALKER.whenever(
+        Mount::airborne,
+        NavProfile.of(Free.flyer())
+            .direct());
+    /** Brakes onto its course, for bodies that need every block of the room they were promised. */
+    static final SteerMotor.Profile FLIGHT = SteerMotor.Profile.FLYER.withTurnRate(14)
+        .drifting();
 
     private final ItemStack[] gear = new ItemStack[3];
     private final InventoryBasic bags = new InventoryBasic("container.mobrewindiceandfire.bags", false, 18) {
@@ -31,7 +43,7 @@ public abstract class Mount extends Companion {
     private int verticalInput;
     // Network updates are consumed on the next world tick. Zero means no new input.
     private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
-    private int courtship;
+    private int tookOff;
     private float flight, prevFlight, sitting, prevSitting;
 
     public float flightPose(float partial) {
@@ -74,6 +86,7 @@ public abstract class Mount extends Companion {
 
     protected void fly(boolean enabled) {
         if (enabled && wings != null && !WingSpace.canFly(this)) enabled = false;
+        if (enabled && !airborne()) tookOff = ticksExisted;
         dataWatcher.updateObject(21, (byte) (enabled ? flags() | 16 : flags() & ~16));
     }
 
@@ -157,7 +170,6 @@ public abstract class Mount extends Companion {
             if (!worldObj.isRemote) {
                 stay(false);
                 setAttackTarget(null);
-                getNavigator().clearPathEntity();
                 p.mountEntity(this);
             }
             return true;
@@ -260,38 +272,25 @@ public abstract class Mount extends Companion {
         return 3;
     }
 
-    protected boolean courting() {
-        if (!isInLove()) {
-            courtship = 0;
-            return false;
+    /** Ridden, its rider turns and moves it. */
+    static boolean carried(Mount mount) {
+        return mount.riddenByEntity != null || mount.ridingEntity != null;
+    }
+
+    /** Moves an unridden body as its motor has it. */
+    protected final void cruise(float side, float forward) {
+        if (!airborne()) {
+            walk(side, forward);
+            return;
         }
-        double reach = matingReach();
-        double horizontal = Math.max(8, reach);
-        for (Object o : worldObj
-            .getEntitiesWithinAABB(getClass(), boundingBox.expand(horizontal, Math.max(4, reach), horizontal))) {
-            Mount other = (Mount) o;
-            if (!canMateWith(other) || other.riddenByEntity != null || !canEntityBeSeen(other)) continue;
-            double distance = getDistanceSqToEntity(other);
-            if (distance < reach * reach && ++courtship >= 60) {
-                breed(other);
-                setGrowingAge(6000);
-                other.setGrowingAge(6000);
-                resetInLove();
-                other.resetInLove();
-                worldObj.setEntityState(this, (byte) 18);
-            }
-            if (isInWater()) seek(other.posX, other.posY, other.posZ, .12);
-            else {
-                double spacing = (width + other.width) * .5 + 1;
-                if (distance < spacing * spacing) getNavigator().clearPathEntity();
-                else if (ticksExisted % 10 == 0 || getNavigator().noPath())
-                    getNavigator().tryMoveToEntityLiving(other, 1);
-                walk(moveStrafing, moveForward);
-            }
-            return true;
-        }
-        courtship = 0;
-        return false;
+        motionY = limitAscent(motionY);
+        FlightMotor.travel(this);
+        fallDistance = 0;
+    }
+
+    /** Lands once it stands, though not on the ground it is just taking off from. */
+    protected final void touchDown() {
+        if (airborne() && onGround && motionY <= 0 && ticksExisted - tookOff > 5) fly(false);
     }
 
     protected abstract void breed(Mount other);

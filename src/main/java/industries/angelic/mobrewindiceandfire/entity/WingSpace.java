@@ -260,7 +260,7 @@ final class WingSpace {
                 -.98,
                 1.24);
         } else if (mob instanceof EntityStymphalianBird bird) {
-            if (!bird.flying() && bird.flightPose(1) <= .1F) out.none();
+            if (!bird.isFlying() && bird.flightPose(1) <= .1F) out.none();
             else sweep(out, c, s, side, 1, .3, 1.72, below ? -.27 : .08, below ? .08 : 1.8, -.68, .76);
         } else if (mob instanceof EntityMyrmex m) {
             if (below || m.isChild() || !m.flying()) out.none();
