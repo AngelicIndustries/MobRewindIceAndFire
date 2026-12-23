@@ -346,6 +346,11 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
 
     @Override
     public void setCustomer(EntityPlayer p) {
+        // Restocks between customers.
+        if (p == null && offers != null) for (Object o : offers) {
+            MerchantRecipe recipe = (MerchantRecipe) o;
+            if (recipe.isRecipeDisabled()) recipe.func_82783_a(2 + rand.nextInt(6) + rand.nextInt(6));
+        }
         customer = p;
     }
 
@@ -444,7 +449,7 @@ public abstract class EntityMyrmex extends EntityCreature implements IMerchant, 
             || getDistanceSqToEntity(target) > 1600
             || target instanceof EntityPlayer p && friendly(p))) target = null;
         EntityPlayer leader = owner == null ? null : worldObj.func_152378_a(owner);
-        if (target == null && ticksExisted % 10 == 0) {
+        if (target == null && (ticksExisted + getEntityId()) % 10 == 0) {
             if (leader != null) {
                 target = leader.getAITarget();
                 if (target == null) target = leader.getLastAttacker();

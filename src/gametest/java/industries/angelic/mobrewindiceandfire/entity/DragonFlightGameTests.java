@@ -1,7 +1,11 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.DamageSource;
 
 import industries.angelic.behavioral.core.motion.Move;
 import industries.angelic.behavioral.gametest.GameTest;
@@ -121,5 +125,20 @@ public final class DragonFlightGameTests {
             .waitUntil("landed on takeoff side", () -> !d.airborne() && d.onGround && d.posZ < t.z(0), 95)
             .succeed();
         t.onEnd(() -> t.fill(-20, 0, 0, 20, 14, 0, Blocks.air));
+    }
+
+    @GameTest(description = "a dead hatchling leaves its barding once")
+    public static void hatchlingsLeaveTheirBarding(TestContext t) {
+        EntityIafDragon d = dragon(t, 5);
+        d.setCurrentItemOrArmor(2, new ItemStack(Items.iron_chestplate));
+        d.attackEntityFrom(DamageSource.outOfWorld, 10000);
+        int found = 0;
+        for (EntityItem item : t.world()
+            .getEntitiesWithinAABB(EntityItem.class, d.boundingBox.expand(4, 4, 4)))
+            if (item.getEntityItem()
+                .getItem() == Items.iron_chestplate) found++;
+        t.check(d.isChild() && found == 1, "child=" + d.isChild() + " barding=" + found);
+        t.sequence()
+            .succeed();
     }
 }

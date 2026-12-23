@@ -30,6 +30,11 @@ public final class EntityHippocampus extends Mount {
     }
 
     @Override
+    protected boolean canDespawn() {
+        return !isTamed() && !getLeashed();
+    }
+
+    @Override
     public boolean getCanSpawnHere() {
         return worldObj.checkNoEntityCollision(boundingBox) && worldObj.getCollidingBoundingBoxes(this, boundingBox)
             .isEmpty()

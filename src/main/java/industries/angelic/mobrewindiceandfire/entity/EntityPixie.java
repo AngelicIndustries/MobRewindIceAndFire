@@ -138,7 +138,8 @@ public final class EntityPixie extends Companion {
     @Override
     protected void travel(float side, float forward) {
         if (cooldown > 0) cooldown--;
-        EntityLivingBase owner = getOwner();
+        // Without an owner the game parses an empty id and catches the exception.
+        EntityLivingBase owner = isTamed() ? getOwner() : null;
         if (owner != null && ticksExisted % 80 == 0 && getDistanceSqToEntity(owner) < 100)
             owner.addPotionEffect(new PotionEffect(GIFTS[variant()].id, 100, 0, true));
         if (isSitting()) {

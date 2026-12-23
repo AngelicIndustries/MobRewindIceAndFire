@@ -230,7 +230,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         if (targetable(target) && getDistanceSqToEntity(target) < 96 * 96
             && (target.isInWater() || target instanceof EntityPlayer || target == getAITarget())) return target;
         if (targetable(getAITarget()) && getDistanceSqToEntity(getAITarget()) < 4096) return getAITarget();
-        if (ticksExisted % 15 != 0) return null;
+        if ((ticksExisted + getEntityId()) % 15 != 0) return null;
         double range = 64 * 64;
         for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(64, 20, 64))) {
             EntityLivingBase e = (EntityLivingBase) o;

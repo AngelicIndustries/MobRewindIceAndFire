@@ -16,6 +16,8 @@ import net.minecraft.init.Items;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.pathfinding.PathEntity;
+import net.minecraft.pathfinding.PathPoint;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.AxisAlignedBB;
@@ -116,6 +118,7 @@ public abstract class EntityIafDragon extends Mount {
     }
 
     private boolean landing, den, leaveBody;
+    private int repath;
 
     EntityIafDragon(World w, Element element) {
         super(w, element.name + "_dragon", .78F, 1.2F, 4);
@@ -542,7 +545,7 @@ public abstract class EntityIafDragon extends Mount {
     private EntityLivingBase prey() {
         EntityLivingBase e = getAttackTarget();
         if (e != null && e.isEntityAlive() && !allied(e) && getDistanceSqToEntity(e) < 4096) return e;
-        if (ticksExisted % 15 != 0 || asleep() || orders.mode == PetOrders.SIT) return null;
+        if ((ticksExisted + getEntityId()) % 15 != 0 || asleep() || orders.mode == PetOrders.SIT) return null;
         EntityLivingBase owner = getOwner();
         if (owner != null) {
             EntityLivingBase threat = owner.getAITarget();
@@ -903,7 +906,7 @@ public abstract class EntityIafDragon extends Mount {
                 } else seek(target.posX, target.posY + (target == follow ? 1.5 : 4), target.posZ, .52);
             } else {
                 getLookHelper().setLookPositionWithEntity(target, 40, 30);
-                if (ticksExisted % 8 == 0) getNavigator().tryMoveToEntityLiving(target, 1);
+                if (--repath <= 0) chase(target);
                 walk(side, forward);
             }
             return;
@@ -932,9 +935,24 @@ public abstract class EntityIafDragon extends Mount {
                     if (startWanderFlight(gx, gy, gz)) return;
                 }
             }
-            getNavigator().tryMoveToXYZ(x + rand.nextInt(15) - 7, posY, z + rand.nextInt(15) - 7, .7);
+            int gx = x + rand.nextInt(15) - 7, gy = MathHelper.floor_double(posY) + 4, gz = z + rand.nextInt(15) - 7;
+            int lowest = gy - 12;
+            while (gy > lowest && !World.doesBlockHaveSolidTopSurface(worldObj, gx, gy - 1, gz)) gy--;
+            // A spot in the air or inside a hill would send the search through all it can reach.
+            if (gy > lowest && !worldObj.getBlock(gx, gy, gz)
+                .getMaterial()
+                .blocksMovement()) getNavigator().tryMoveToXYZ(gx, gy, gz, .7);
         }
         walk(side, forward);
+    }
+
+    /** A search for prey it can't reach goes through everywhere it can, so it waits longer for the next one. */
+    private void chase(EntityLivingBase target) {
+        getNavigator().tryMoveToEntityLiving(target, 1);
+        PathEntity path = getNavigator().getPath();
+        PathPoint end = path == null ? null : path.getFinalPathPoint();
+        double reach = width + 3;
+        repath = end != null && target.getDistanceSq(end.xCoord, end.yCoord, end.zCoord) < reach * reach ? 8 : 40;
     }
 
     boolean startWanderFlight(double x, double y, double z) {
@@ -1066,6 +1084,21 @@ public abstract class EntityIafDragon extends Mount {
     protected void dropFewItems(boolean player, int looting) {
         // Vanilla only invokes this hook for a completed death with doMobLoot enabled.
         leaveBody = days() >= 5;
+    }
+
+    @Override
+    public void onDeath(DamageSource source) {
+        super.onDeath(source);
+        // The game keeps the barding of a hatchling, or of any dragon without doMobLoot.
+        if (worldObj.isRemote || !dead
+            || !isChild() && worldObj.getGameRules()
+                .getGameRuleBooleanValue("doMobLoot"))
+            return;
+        for (int slot = 1; slot < 5; slot++) {
+            if (getEquipmentInSlot(slot) == null) continue;
+            entityDropItem(getEquipmentInSlot(slot), 0);
+            setCurrentItemOrArmor(slot, null);
+        }
     }
 
     @Override

@@ -76,7 +76,9 @@ public final class SummoningCrystal extends Item {
         if (d.worldObj.isRemote) return true;
         NBTTagCompound n = stack.getTagCompound();
         if (n == null) stack.setTagCompound(n = new NBTTagCompound());
-        if (n.hasKey(BOND)) return true;
+        // A crystal whose dragon died or left the dimension can be bound again.
+        if (n.hasKey(BOND) && (n.getInteger("DragonDimension") != d.dimension
+            || index(d.worldObj).entries.containsKey(n.getString(BOND)))) return true;
         forget(d);
         d.bond = UUID.randomUUID()
             .toString();

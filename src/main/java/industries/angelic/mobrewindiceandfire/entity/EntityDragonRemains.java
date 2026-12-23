@@ -84,7 +84,9 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
     public boolean interactFirst(EntityPlayer p) {
         if (isDead || taken() >= limit() || !p.capabilities.allowEdit) return false;
         ItemStack held = p.getHeldItem();
-        if (held != null && (held.getItem() != Items.glass_bottle || skeleton())) return false;
+        // The heart comes out by hand: a bottle would take its place.
+        if (held != null && (held.getItem() != Items.glass_bottle || skeleton() || taken() == limit() / 2 - 1))
+            return false;
         if (worldObj.isRemote) return true;
         int i = taken(), n = color() / 4;
         dataWatcher.updateObject(22, i + 1);
