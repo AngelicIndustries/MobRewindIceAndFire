@@ -93,6 +93,7 @@ public abstract class EntityIafDragon extends Mount {
     final DragonBends bends = new DragonBends();
     private final HitPart[] parts = BodyPose.parts(this);
     private final TerrainClearance clearance = new TerrainClearance(parts, BodyPose.DRAGON_SPINE);
+    private final RestPose rest = new RestPose();
     private final java.util.concurrent.atomic.AtomicBoolean leaveShoulder = new java.util.concurrent.atomic.AtomicBoolean();
     private final AtomicInteger pendingAttack = new AtomicInteger(-1);
     private Move[] wanderRoute;
@@ -825,7 +826,12 @@ public abstract class EntityIafDragon extends Mount {
         if (airborne() || rider() != null) renderYawOffset = rotationYaw;
         if (!worldObj.isRemote) clearance.turn(this);
         else DragonBends.align(this);
-        placeParts();
+        boolean resting = rest.kept(this, days()) && onGround
+            && !airborne()
+            && !breathing()
+            && riddenByEntity == null
+            && bends.settled();
+        if (!resting || !RestPose.skips(this)) placeParts();
         if (worldObj.isRemote && breathing()) particles();
     }
 

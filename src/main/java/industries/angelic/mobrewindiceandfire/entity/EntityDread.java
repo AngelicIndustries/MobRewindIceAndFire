@@ -20,6 +20,7 @@ import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -491,6 +492,13 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         raised.setPosition(victim.posX, victim.posY, victim.posZ);
         if (worldObj.getCollidingBoundingBoxes(raised, raised.boundingBox)
             .isEmpty()) worldObj.spawnEntityInWorld(raised);
+    }
+
+    // A dying player calls this but never onKillEntity.
+    @Override
+    public void addToPlayerScore(Entity victim, int score) {
+        super.addToPlayerScore(victim, score);
+        if (victim instanceof EntityPlayerMP player) onKillEntity(player);
     }
 
     @Override

@@ -177,9 +177,10 @@ final class TerrainClearance implements BodyShape<EntityLiving> {
             return DragonGroundMotion.project(mount, dx, dy, dz);
         if (dx == 0 && dz == 0 && (dy == 0 || dy < 0 && !swimming)) return null;
         BodyPose now = current(d);
-        BodyClearance.Fit before = clearance.measure(d, now);
         // A tail above a ledge must never suspend the animal in mid-air.
         double rise = swimming ? dy : Math.max(0, dy);
+        if (clearance.fitsAt(d, now.moved(dx, rise, dz))) return null;
+        BodyClearance.Fit before = clearance.measure(d, now);
         if (fits(d, now.moved(dx, rise, dz), before)) return null;
         if (rise != 0 && !fits(d, now.moved(0, rise, 0), before)) {
             rise = dy = 0;

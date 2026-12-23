@@ -141,4 +141,45 @@ public final class DragonFlightGameTests {
         t.sequence()
             .succeed();
     }
+
+    @GameTest(description = "a player killed by a lich's thrall rises as another")
+    public static void slainPlayersRise(TestContext t) {
+        EntityDreadLich lich = t.spawn(EntityDreadLich::new, 0, 0);
+        EntityDread killer = t.spawn(EntityDread.Thrall::new, 4, 0);
+        killer.follow(lich);
+        t.player("Victim", 8, 0)
+            .entity()
+            .attackEntityFrom(DamageSource.causeMobDamage(killer), 1000);
+        int raised = 0;
+        for (EntityDread mob : t.world()
+            .getEntitiesWithinAABB(EntityDread.Thrall.class, lich.boundingBox.expand(16, 4, 16)))
+            if (mob != killer && mob.serves(lich)) raised++;
+        t.check(raised == 1, "raised " + raised);
+        t.sequence()
+            .succeed();
+    }
+
+    @GameTest(description = "the hit parts of a resting body follow it when it moves")
+    public static void restingPartsFollow(TestContext t) {
+        EntityTrollStatue statue = t.spawn(EntityTrollStatue::new, -6, 0);
+        EntityIafDragon d = dragon(t, 62);
+        d.setPosition(t.x(6), t.y(0), t.z(0));
+        d.setSitting(true);
+        net.minecraft.entity.Entity head = statue.getParts()[0], neck = d.getParts()[0];
+        double[] before = new double[2];
+        t.sequence()
+            .waitTicks(40)
+            .then(() -> {
+                before[0] = head.posZ;
+                before[1] = neck.posZ;
+                statue.setPosition(statue.posX, statue.posY, statue.posZ + 3);
+                d.setPosition(d.posX, d.posY, d.posZ + 3);
+            })
+            .waitTicks(2)
+            .then(() -> {
+                t.check(Math.abs(head.posZ - before[0] - 3) < .01, "statue left its head behind");
+                t.check(Math.abs(neck.posZ - before[1] - 3) < .5, "dragon left its neck behind");
+            })
+            .succeed();
+    }
 }

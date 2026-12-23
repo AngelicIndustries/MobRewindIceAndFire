@@ -27,6 +27,10 @@ final class DragonBends implements JointFrame.Box {
         return wedged;
     }
 
+    boolean settled() {
+        return previous == current;
+    }
+
     void steerFrom(float heading) {
         start = heading;
     }

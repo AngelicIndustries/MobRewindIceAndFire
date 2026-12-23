@@ -17,6 +17,7 @@ import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
 public final class EntityDragonRemains extends Entity implements HitPart.Owner {
 
     private final HitPart[] parts = BodyPose.parts(this);
+    private final RestPose rest = new RestPose();
     private int sized = -1;
     private boolean female;
 
@@ -150,7 +151,7 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
             moveEntity(0, motionY, 0);
             if (onGround) motionY = 0;
         }
-        positionParts();
+        if (!rest.kept(this, color() * 128 + days())) positionParts();
     }
 
     private void positionParts() {

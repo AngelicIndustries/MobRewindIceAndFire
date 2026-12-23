@@ -78,6 +78,7 @@ final class WingSpace {
     private float lowLeft, lowRight, prevLowLeft, prevLowRight;
     private float sweepLeft, sweepRight, prevSweepLeft, prevSweepRight;
     private int nextCheck;
+    private final RestPose rest = new RestPose();
 
     static WingSpace create(EntityLiving mob) {
         if (mob instanceof EntityMyrmex m && m.caste != EntityMyrmex.Caste.ROYAL
@@ -117,7 +118,9 @@ final class WingSpace {
     }
 
     void update(EntityLiving mob) {
-        if (!mob.worldObj.isRemote && mob.ticksExisted >= nextCheck) {
+        // At rest only a new block can change the result.
+        if (!mob.worldObj.isRemote && mob.ticksExisted >= nextCheck
+            && (!rest.kept(mob, 0) || mob.ticksExisted >= nextCheck + 7)) {
             nextCheck = mob.ticksExisted + 3;
             byte mask = 0;
             if (mob.isEntityAlive() && mob.ridingEntity == null) {

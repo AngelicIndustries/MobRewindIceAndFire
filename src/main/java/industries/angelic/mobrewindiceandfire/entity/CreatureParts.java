@@ -19,6 +19,7 @@ final class CreatureParts {
     final HitPart[] parts;
     AxisAlignedBB bounds;
     final TerrainClearance clearance;
+    private final RestPose rest = new RestPose();
 
     static CreatureParts create(EntityLivingBase mob) {
         if (mob instanceof EntityAmphithere) return new CreatureParts(
@@ -106,6 +107,7 @@ final class CreatureParts {
 
     void place(net.minecraft.entity.EntityLiving mob) {
         if (clearance != null) clearance.turn(mob);
+        if (rest.kept(mob, 0) && (mob instanceof EntityTrollStatue || RestPose.skips(mob))) return;
         project(mob);
         // One union per pose lets unrelated movement queries skip the entire rig.
         if (bounds == null) bounds = parts[0].boundingBox.copy();
