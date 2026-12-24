@@ -1,5 +1,9 @@
 package industries.angelic.mobrewindiceandfire;
 
+import net.minecraft.block.BlockDispenser;
+import net.minecraft.dispenser.BehaviorProjectileDispense;
+import net.minecraft.dispenser.IPosition;
+import net.minecraft.entity.IProjectile;
 import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
@@ -14,6 +18,13 @@ public final class RottenEgg extends Item {
 
     public RottenEgg() {
         setMaxStackSize(16);
+        BlockDispenser.dispenseBehaviorRegistry.putObject(this, new BehaviorProjectileDispense() {
+
+            @Override
+            protected IProjectile getProjectileEntity(World world, IPosition at) {
+                return new EntityCockatriceEgg(world, at.getX(), at.getY(), at.getZ());
+            }
+        });
     }
 
     @SubscribeEvent

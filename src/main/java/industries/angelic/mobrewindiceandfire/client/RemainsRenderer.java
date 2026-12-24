@@ -41,6 +41,12 @@ public final class RemainsRenderer extends Render {
             GL11.glDisable(GL11.GL_CULL_FACE);
             bindEntityTexture(entity);
             models[i].render(entity, 0, 0, 0, 0, 0, 1 / 16F);
+            if (body.male() && !body.skeleton()) {
+                // As the living one: the same shape again, drawn over itself.
+                bindTexture(CreatureRenderer.texture(e.name + "dragon/male_" + e.colors[body.color() % 4]));
+                GL11.glDepthFunc(GL11.GL_LEQUAL);
+                models[i].render(entity, 0, 0, 0, 0, 0, 1 / 16F);
+            }
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();

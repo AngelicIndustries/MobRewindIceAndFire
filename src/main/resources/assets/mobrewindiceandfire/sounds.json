@@ -2,66 +2,126 @@
   "amphithere.bite": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/amphithere/bite"
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/bite",
+        "volume": 0.4
+      }
     ]
   },
   "amphithere.die": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/amphithere/die_0",
-      "mobrewindiceandfire:mobs/amphithere/die_1"
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/die_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/die_1",
+        "volume": 0.4
+      }
     ]
   },
   "amphithere.gust": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/amphithere/gust"
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/gust",
+        "volume": 0.4
+      }
     ]
   },
   "amphithere.hurt": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/amphithere/hurt_0",
-      "mobrewindiceandfire:mobs/amphithere/hurt_1",
-      "mobrewindiceandfire:mobs/amphithere/hurt_2"
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/hurt_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/hurt_2",
+        "volume": 0.4
+      }
     ]
   },
   "amphithere.idle": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/amphithere/idle_0",
-      "mobrewindiceandfire:mobs/amphithere/idle_1",
-      "mobrewindiceandfire:mobs/amphithere/idle_2",
-      "mobrewindiceandfire:mobs/amphithere/idle_3",
-      "mobrewindiceandfire:mobs/amphithere/idle_4"
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/idle_2",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/idle_3",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/amphithere/idle_4",
+        "volume": 0.4
+      }
     ]
   },
   "cockatrice.cry": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/cockatrice/cry"
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/cry",
+        "volume": 0.4
+      }
     ]
   },
   "cockatrice.die": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/cockatrice/die_0",
-      "mobrewindiceandfire:mobs/cockatrice/die_1"
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/die_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/die_1",
+        "volume": 0.4
+      }
     ]
   },
   "cockatrice.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/cockatrice/hurt_0",
-      "mobrewindiceandfire:mobs/cockatrice/hurt_1"
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/hurt_1",
+        "volume": 0.4
+      }
     ]
   },
   "cockatrice.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/cockatrice/idle_0",
-      "mobrewindiceandfire:mobs/cockatrice/idle_1",
-      "mobrewindiceandfire:mobs/cockatrice/idle_2"
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/cockatrice/idle_2",
+        "volume": 0.4
+      }
     ]
   },
   "dragon.fire.adult_die": {
@@ -101,6 +161,12 @@
     ]
   },
   "dragon.fire.child_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/fire/child_die_0"
+    ]
+  },
+  "dragon.fire.child_roar": {
     "category": "hostile",
     "sounds": [
       "mobrewindiceandfire:mobs/dragon/fire/child_die_0"
@@ -152,6 +218,15 @@
       "mobrewindiceandfire:mobs/dragon/fire/teen_roar_1"
     ]
   },
+  "dragon.egg_hatch": {
+    "category": "neutral",
+    "sounds": [
+      {
+        "name": "mobrewindiceandfire:effects/egg_hatch",
+        "volume": 0.4
+      }
+    ]
+  },
   "dragon.flight": {
     "category": "hostile",
     "sounds": [
@@ -198,6 +273,12 @@
     ]
   },
   "dragon.ice.child_die": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/ice/child_die_0"
+    ]
+  },
+  "dragon.ice.child_roar": {
     "category": "hostile",
     "sounds": [
       "mobrewindiceandfire:mobs/dragon/ice/child_die_0"
@@ -301,6 +382,12 @@
       "mobrewindiceandfire:mobs/dragon/lightning/child_die_0"
     ]
   },
+  "dragon.lightning.child_roar": {
+    "category": "hostile",
+    "sounds": [
+      "mobrewindiceandfire:mobs/dragon/lightning/child_die_0"
+    ]
+  },
   "dragon.lightning.child_hurt": {
     "category": "hostile",
     "sounds": [
@@ -350,127 +437,250 @@
   "dread.ghoul_idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/dread/ghoul_idle_0",
-      "mobrewindiceandfire:mobs/dread/ghoul_idle_1"
+      {
+        "name": "mobrewindiceandfire:mobs/dread/ghoul_idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/dread/ghoul_idle_1",
+        "volume": 0.4
+      }
     ]
   },
   "dread.lich_summon": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/dread/lich_summon_0",
-      "mobrewindiceandfire:mobs/dread/lich_summon_1"
+      {
+        "name": "mobrewindiceandfire:mobs/dread/lich_summon_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/dread/lich_summon_1",
+        "volume": 0.4
+      }
     ]
   },
   "ghost.attack": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/ghost/attack_0",
-      "mobrewindiceandfire:mobs/ghost/attack_1"
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/attack_0",
+        "volume": 0.8
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/attack_1",
+        "volume": 0.8
+      }
     ]
   },
   "ghost.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/ghost/hurt_0",
-      "mobrewindiceandfire:mobs/ghost/hurt_1"
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/hurt_0",
+        "volume": 0.8
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/hurt_1",
+        "volume": 0.8
+      }
     ]
   },
   "ghost.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/ghost/idle_0",
-      "mobrewindiceandfire:mobs/ghost/idle_1",
-      "mobrewindiceandfire:mobs/ghost/idle_2"
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/idle_0",
+        "volume": 0.8
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/idle_1",
+        "volume": 0.8
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/idle_2",
+        "volume": 0.8
+      }
     ]
   },
   "ghost.jumpscare": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/ghost/jumpscare"
+      {
+        "name": "mobrewindiceandfire:mobs/ghost/jumpscare",
+        "volume": 0.8
+      }
     ]
   },
   "hippocampus.die": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippocampus/die"
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/die",
+        "volume": 0.4
+      }
     ]
   },
   "hippocampus.hurt": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippocampus/hurt_0",
-      "mobrewindiceandfire:mobs/hippocampus/hurt_1",
-      "mobrewindiceandfire:mobs/hippocampus/hurt_2"
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/hurt_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/hurt_2",
+        "volume": 0.4
+      }
     ]
   },
   "hippocampus.idle": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippocampus/idle_0",
-      "mobrewindiceandfire:mobs/hippocampus/idle_1",
-      "mobrewindiceandfire:mobs/hippocampus/idle_2",
-      "mobrewindiceandfire:mobs/hippocampus/idle_3"
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/idle_2",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippocampus/idle_3",
+        "volume": 0.4
+      }
     ]
   },
   "hippogryph.die": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippogryph/die_0",
-      "mobrewindiceandfire:mobs/hippogryph/die_1"
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/die_0",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/die_1",
+        "volume": 0.6
+      }
     ]
   },
   "hippogryph.hurt": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippogryph/hurt_0",
-      "mobrewindiceandfire:mobs/hippogryph/hurt_1",
-      "mobrewindiceandfire:mobs/hippogryph/hurt_2"
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/hurt_0",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/hurt_1",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/hurt_2",
+        "volume": 0.6
+      }
     ]
   },
   "hippogryph.idle": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/hippogryph/idle_0",
-      "mobrewindiceandfire:mobs/hippogryph/idle_1",
-      "mobrewindiceandfire:mobs/hippogryph/idle_2",
-      "mobrewindiceandfire:mobs/hippogryph/idle_3",
-      "mobrewindiceandfire:mobs/hippogryph/idle_4",
-      "mobrewindiceandfire:mobs/hippogryph/idle_5"
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_0",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_1",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_2",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_3",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_4",
+        "volume": 0.6
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hippogryph/idle_5",
+        "volume": 0.6
+      }
     ]
   },
   "hydra.die": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/hydra/die"
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/die",
+        "volume": 0.4
+      }
     ]
   },
   "hydra.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/hydra/hurt_0",
-      "mobrewindiceandfire:mobs/hydra/hurt_1",
-      "mobrewindiceandfire:mobs/hydra/hurt_2"
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/hurt_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/hurt_2",
+        "volume": 0.4
+      }
     ]
   },
   "hydra.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/hydra/idle_0",
-      "mobrewindiceandfire:mobs/hydra/idle_1",
-      "mobrewindiceandfire:mobs/hydra/idle_2"
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/idle_2",
+        "volume": 0.4
+      }
     ]
   },
   "hydra.regen_head": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/hydra/regen_head"
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/regen_head",
+        "volume": 0.4
+      }
     ]
   },
   "hydra.spit": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/hydra/spit_0",
-      "mobrewindiceandfire:mobs/hydra/spit_1"
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/spit_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/hydra/spit_1",
+        "volume": 0.4
+      }
     ]
   },
   "myrmex.bite": {
@@ -484,6 +694,15 @@
     "category": "hostile",
     "sounds": [
       "mobrewindiceandfire:mobs/myrmex/die"
+    ]
+  },
+  "myrmex.hatch": {
+    "category": "neutral",
+    "sounds": [
+      {
+        "name": "mobrewindiceandfire:effects/egg_hatch",
+        "volume": 0.4
+      }
     ]
   },
   "myrmex.hurt": {
@@ -517,137 +736,283 @@
   "pixie.die": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/pixie/death_0"
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/death_0",
+        "volume": 0.4
+      }
     ]
   },
   "pixie.hurt": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/pixie/hurt_0",
-      "mobrewindiceandfire:mobs/pixie/hurt_1",
-      "mobrewindiceandfire:mobs/pixie/hurt_2",
-      "mobrewindiceandfire:mobs/pixie/hurt_3"
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/hurt_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/hurt_2",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/hurt_3",
+        "volume": 0.4
+      }
     ]
   },
   "pixie.idle": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/pixie/idle_0",
-      "mobrewindiceandfire:mobs/pixie/idle_1",
-      "mobrewindiceandfire:mobs/pixie/idle_2",
-      "mobrewindiceandfire:mobs/pixie/idle_3",
-      "mobrewindiceandfire:mobs/pixie/idle_4"
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/idle_2",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/idle_3",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/idle_4",
+        "volume": 0.4
+      }
     ]
   },
   "pixie.taunt": {
     "category": "neutral",
     "sounds": [
-      "mobrewindiceandfire:mobs/pixie/taunt_0",
-      "mobrewindiceandfire:mobs/pixie/taunt_1"
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/taunt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/pixie/taunt_1",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.bite": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/bite"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/bite",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.breath": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/breath"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/breath",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.die": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/die"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/die",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/hurt_0",
-      "mobrewindiceandfire:mobs/sea_serpent/hurt_1",
-      "mobrewindiceandfire:mobs/sea_serpent/hurt_2"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/hurt_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/hurt_2",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/idle_0",
-      "mobrewindiceandfire:mobs/sea_serpent/idle_1"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/idle_1",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.roar": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/roar"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/roar",
+        "volume": 0.4
+      }
     ]
   },
   "sea_serpent.splash": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/sea_serpent/splash"
+      {
+        "name": "mobrewindiceandfire:mobs/sea_serpent/splash",
+        "volume": 0.4
+      }
     ]
   },
   "stymphalian_bird.attack": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/stymphalian_bird/attack"
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/attack",
+        "volume": 0.4
+      }
     ]
   },
   "stymphalian_bird.die": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/stymphalian_bird/die"
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/die",
+        "volume": 0.4
+      }
     ]
   },
   "stymphalian_bird.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/stymphalian_bird/hurt_0",
-      "mobrewindiceandfire:mobs/stymphalian_bird/hurt_1"
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/hurt_1",
+        "volume": 0.4
+      }
     ]
   },
   "stymphalian_bird.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/stymphalian_bird/idle_0",
-      "mobrewindiceandfire:mobs/stymphalian_bird/idle_1",
-      "mobrewindiceandfire:mobs/stymphalian_bird/idle_2"
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/idle_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/stymphalian_bird/idle_2",
+        "volume": 0.4
+      }
     ]
   },
   "troll.die": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/troll/die"
+      {
+        "name": "mobrewindiceandfire:mobs/troll/die",
+        "volume": 0.4
+      }
     ]
   },
   "troll.hurt": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/troll/hurt_0",
-      "mobrewindiceandfire:mobs/troll/hurt_1"
+      {
+        "name": "mobrewindiceandfire:mobs/troll/hurt_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/troll/hurt_1",
+        "volume": 0.4
+      }
     ]
   },
   "troll.idle": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/troll/idle_0",
-      "mobrewindiceandfire:mobs/troll/idle_1"
+      {
+        "name": "mobrewindiceandfire:mobs/troll/idle_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:mobs/troll/idle_1",
+        "volume": 0.4
+      }
     ]
   },
   "troll.roar": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:mobs/troll/roar"
+      {
+        "name": "mobrewindiceandfire:mobs/troll/roar",
+        "volume": 0.4
+      }
     ]
   },
   "turn_stone": {
     "category": "hostile",
     "sounds": [
-      "mobrewindiceandfire:effects/turn_stone"
+      {
+        "name": "mobrewindiceandfire:effects/turn_stone",
+        "volume": 0.4
+      }
+    ]
+  },
+  "gold_pile_step": {
+    "category": "block",
+    "sounds": [
+      { "name": "mobrewindiceandfire:effects/gold_pile_step", "volume": 0.8 }
+    ]
+  },
+  "gold_pile_break": {
+    "category": "block",
+    "sounds": [
+      { "name": "mobrewindiceandfire:effects/gold_pile_break", "volume": 0.8 }
+    ]
+  },
+  "dragon_flute": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "mobrewindiceandfire:items/dragon_flute",
+        "volume": 0.2
+      }
+    ]
+  },
+  "pixie_wand": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "mobrewindiceandfire:items/pixie_wand_0",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:items/pixie_wand_1",
+        "volume": 0.4
+      },
+      {
+        "name": "mobrewindiceandfire:items/pixie_wand_2",
+        "volume": 0.4
+      }
     ]
   }
 }

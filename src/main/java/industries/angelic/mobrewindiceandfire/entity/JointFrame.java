@@ -76,6 +76,21 @@ final class JointFrame {
         zz = p.zx * a3 + p.zy * b3 + p.zz * c3;
     }
 
+    void scale(JointFrame p, double sx, double sy, double sz) {
+        x = p.x;
+        y = p.y;
+        z = p.z;
+        xx = p.xx * sx;
+        yx = p.yx * sx;
+        zx = p.zx * sx;
+        xy = p.xy * sy;
+        yy = p.yy * sy;
+        zy = p.zy * sy;
+        xz = p.xz * sz;
+        yz = p.yz * sz;
+        zz = p.zz * sz;
+    }
+
     interface Box {
 
         void bounds(double x, double y, double z, double rx, double ry, double rz);

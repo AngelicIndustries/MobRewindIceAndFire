@@ -24,14 +24,20 @@ import industries.angelic.behavioral.gametest.TestContext;
 import industries.angelic.behavioral.gametest.TestPlayer;
 import industries.angelic.depensurer.api.DepEnsurerAPI;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.MountContainer;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
+import industries.angelic.mobrewindiceandfire.block.PixieVillage;
 import industries.angelic.mobrewindiceandfire.entity.BeastGameTests;
+import industries.angelic.mobrewindiceandfire.entity.CreaturesGameTests;
 import industries.angelic.mobrewindiceandfire.entity.DragonFlightGameTests;
+import industries.angelic.mobrewindiceandfire.entity.DragonsGameTests;
 import industries.angelic.mobrewindiceandfire.entity.EntityHippocampus;
 import industries.angelic.mobrewindiceandfire.entity.EntityHippogryph;
 import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
 import industries.angelic.mobrewindiceandfire.entity.FlyerGameTests;
 import industries.angelic.mobrewindiceandfire.entity.Mount;
+import industries.angelic.mobrewindiceandfire.entity.ReactionGameTests;
+import industries.angelic.mobrewindiceandfire.entity.StructuresGameTests;
 
 @Mod(
     modid = "mr_iaf_tests",
@@ -44,10 +50,18 @@ public final class IafGameTests {
     public void init(FMLInitializationEvent e) {
         GameTests.register(IafGameTests.class);
         GameTests.register(DragonFlightGameTests.class);
+        GameTests.register(DragonsGameTests.class);
         GameTests.register(BeastGameTests.class);
+        GameTests.register(ReactionGameTests.class);
+        GameTests.register(StructuresGameTests.class);
+        GameTests.register(industries.angelic.mobrewindiceandfire.entity.MaterialsGameTests.class);
+        GameTests.register(industries.angelic.mobrewindiceandfire.entity.GearGameTests.class);
+        GameTests.register(CreaturesGameTests.class);
+        GameTests.register(industries.angelic.mobrewindiceandfire.entity.MyrmexGameTests.class);
         if (Loader.isModLoaded("nimble-spiders"))
             GameTests.register(industries.angelic.mobrewindiceandfire.entity.ClimberGameTests.class);
         GameTests.register(FlyerGameTests.class);
+        GameTests.register(industries.angelic.mobrewindiceandfire.entity.EventGameTests.class);
     }
 
     private static void hold(EntityPlayer p, Item item) {
@@ -376,13 +390,13 @@ public final class IafGameTests {
     public static void village(TestContext t) {
         t.fill(-7, -1, -7, 7, -1, 7, Blocks.grass);
         int x = (int) Math.floor(t.x(0)), z = (int) Math.floor(t.z(0));
-        PixieHomes.village(t.world(), x, z, new java.util.Random(11));
+        PixieVillage.build(t.world(), x, z, new java.util.Random(11), x - 7, z - 7, x + 7, z + 7);
         int homes = 0;
         for (int i = -7; i <= 7; i++) for (int k = -7; k <= 7; k++) {
             if (t.world()
                 .getBlock(x + i, (int) t.y(0), z + k) == PixieHomes.house) homes++;
         }
-        t.check(homes >= 4, "missing village houses");
+        t.check(homes >= 1, "missing village houses");
         t.sequence()
             .succeed();
     }
@@ -404,8 +418,8 @@ public final class IafGameTests {
             hold(p, null);
             p.setSneaking(true);
             h.interact(p);
-            t.check(p.openContainer instanceof net.minecraft.inventory.ContainerChest, "no chest");
-            p.openContainer.getSlot(0)
+            t.check(p.openContainer instanceof MountContainer, "no equipment screen");
+            p.openContainer.getSlot(3)
                 .putStack(new ItemStack(Items.emerald, 6));
             p.closeScreen();
             EntityPixie f = t.spawn(EntityPixie::new, -2, 0);

@@ -35,7 +35,6 @@ import industries.angelic.mobrewindiceandfire.entity.EntityPixie;
 import industries.angelic.mobrewindiceandfire.entity.EntitySeaSerpent;
 import industries.angelic.mobrewindiceandfire.entity.EntitySerpentBubble;
 import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianBird;
-import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianFeather;
 import industries.angelic.mobrewindiceandfire.entity.EntityTroll;
 import industries.angelic.mobrewindiceandfire.entity.EntityTrollStatue;
 import industries.angelic.mobrewindiceandfire.entity.Mount;
@@ -61,14 +60,47 @@ public final class ClientProxy extends CommonProxy {
     private int saddleTicks;
 
     @Override
+    public void preInit() {
+        super.preInit();
+        MinecraftForge.EVENT_BUS.register(new industries.angelic.mobrewindiceandfire.client.BreathMote.Icons());
+        MinecraftForge.EVENT_BUS.register(new industries.angelic.mobrewindiceandfire.client.DragonMenu.Opener());
+    }
+
+    @Override
+    public void effect(Effect kind, net.minecraft.entity.Entity source, double x, double y, double z) {
+        industries.angelic.mobrewindiceandfire.client.Effects.spawn(kind, source, x, y, z);
+    }
+
+    @Override
+    public void sparkle(net.minecraft.world.World w, int color, double x, double y, double z) {
+        industries.angelic.mobrewindiceandfire.client.Effects.sparkle(w, color, x, y, z);
+    }
+
+    /** The icon on the tab of a NEI page. NEI reads these messages, nobody does without it. */
+    private static void tab(String handler, String icon) {
+        net.minecraft.nbt.NBTTagCompound n = new net.minecraft.nbt.NBTTagCompound();
+        n.setString("handler", CommonProxy.ID + "." + handler);
+        n.setString("modName", "Mob Rewind: Ice and Fire");
+        n.setString("modId", CommonProxy.ID);
+        n.setBoolean("modRequired", true);
+        n.setString("itemName", icon);
+        cpw.mods.fml.common.event.FMLInterModComms.sendMessage("NotEnoughItems", "registerHandlerInfo", n);
+    }
+
+    @Override
     public void init() {
         super.init();
+        for (EntityIafDragon.Element e : EntityIafDragon.Element.values())
+            tab("dragonforge_" + e.name, CommonProxy.ID + ":dragonforge_" + e.name + "_core_disabled");
+        tab("info", "minecraft:book");
         if ((Content.cameraShakes || Content.mountCamera) && cpw.mods.fml.common.Loader.isModLoaded("anextratouch"))
             new industries.angelic.mobrewindiceandfire.client.ExtraTouch(breath);
         ClientRegistry.bindTileEntitySpecialRenderer(
             industries.angelic.mobrewindiceandfire.block.FrozenEgg.Incubator.class,
             new industries.angelic.mobrewindiceandfire.client.FrozenEggRenderer());
         industries.angelic.mobrewindiceandfire.client.MyrmexRenderer.register();
+        industries.angelic.mobrewindiceandfire.client.MyrmexBlockRenderer.register();
+        MyrmexNet.client = industries.angelic.mobrewindiceandfire.client.MyrmexStaffScreen::receive;
         RenderingRegistry.registerEntityRenderingHandler(
             EntitySeaSerpent.class,
             new industries.angelic.mobrewindiceandfire.client.SerpentRenderer());
@@ -85,10 +117,16 @@ public final class ClientProxy extends CommonProxy {
             ClientRegistry.registerKeyBinding(down);
         if (Content.dragons) {
             ClientRegistry.registerKeyBinding(breath);
-            ClientRegistry.registerKeyBinding(strike);
+            if (Config.dragonCamera || Config.dragonThirdPerson)
+                new industries.angelic.mobrewindiceandfire.client.RideView();
         }
+        if (Content.dragons || Content.hippogryphs || Content.amphitheres) ClientRegistry.registerKeyBinding(strike);
         industries.angelic.mobrewindiceandfire.client.DragonRenderer.register();
         industries.angelic.mobrewindiceandfire.client.DreadRenderer.register();
+        RenderingRegistry.registerEntityRenderingHandler(
+            industries.angelic.mobrewindiceandfire.entity.EntityDragonCharge.class,
+            new industries.angelic.mobrewindiceandfire.client.ChargeRenderer());
+        MinecraftForge.EVENT_BUS.register(new industries.angelic.mobrewindiceandfire.client.FrozenShell());
         MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
@@ -110,8 +148,11 @@ public final class ClientProxy extends CommonProxy {
             EntityCockatriceEgg.class,
             new net.minecraft.client.renderer.entity.RenderSnowball(rottenEgg));
         RenderingRegistry.registerEntityRenderingHandler(
-            EntityStymphalianFeather.class,
-            new net.minecraft.client.renderer.entity.RenderSnowball(birdFeather));
+            industries.angelic.mobrewindiceandfire.entity.EntityHippogryphEgg.class,
+            new net.minecraft.client.renderer.entity.RenderSnowball(egg));
+        RenderingRegistry.registerEntityRenderingHandler(
+            industries.angelic.mobrewindiceandfire.entity.EntityStymphalianFeather.class,
+            new industries.angelic.mobrewindiceandfire.client.FeatherRenderer());
         RenderingRegistry.registerEntityRenderingHandler(EntityGhost.class, new MonsterRenderer(true));
         MonsterRenderer troll = new MonsterRenderer(false);
         RenderingRegistry.registerEntityRenderingHandler(EntityTroll.class, troll);
@@ -119,7 +160,73 @@ public final class ClientProxy extends CommonProxy {
         TrollWeaponRenderer weapons = new TrollWeaponRenderer();
         for (net.minecraft.item.Item item : trollWeapons)
             net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(item, weapons);
-        ClientRegistry.bindTileEntitySpecialRenderer(PixieHomes.Home.class, new HomeRenderer());
+        industries.angelic.mobrewindiceandfire.client.FaceBlockRenderer.register();
+        industries.angelic.mobrewindiceandfire.client.GhostChestRenderer chest = new industries.angelic.mobrewindiceandfire.client.GhostChestRenderer();
+        ClientRegistry.bindTileEntitySpecialRenderer(
+            industries.angelic.mobrewindiceandfire.block.GhostChest.Haunted.class,
+            chest);
+        net.minecraftforge.client.MinecraftForgeClient.registerItemRenderer(
+            net.minecraft.item.Item.getItemFromBlock(industries.angelic.mobrewindiceandfire.block.GhostChest.chest),
+            chest);
+        HomeRenderer homes = new HomeRenderer();
+        ClientRegistry.bindTileEntitySpecialRenderer(PixieHomes.Home.class, homes);
+        net.minecraftforge.client.MinecraftForgeClient
+            .registerItemRenderer(net.minecraft.item.Item.getItemFromBlock(PixieHomes.house), homes);
+        industries.angelic.mobrewindiceandfire.client.GearView.register();
+        if (Content.scribes) {
+            // The original paints a robe and a cap over a villager.
+            net.minecraft.util.ResourceLocation scribe = industries.angelic.mobrewindiceandfire.entity.Scribe.SKIN;
+            Minecraft.getMinecraft()
+                .getTextureManager()
+                .loadTexture(
+                    scribe,
+                    new net.minecraft.client.renderer.texture.LayeredTexture(
+                        "textures/entity/villager/farmer.png",
+                        ID + ":textures/entity/villager/profession/scribe.png"));
+            cpw.mods.fml.common.registry.VillagerRegistry.instance()
+                .registerVillagerSkin(Config.scribeId, scribe);
+        }
+        industries.angelic.mobrewindiceandfire.client.ChainRenderer.register();
+        industries.angelic.mobrewindiceandfire.client.PodiumRenderer.register();
+    }
+
+    @Override
+    public void dreadFlame(net.minecraft.world.World w, double x, double y, double z) {
+        Minecraft.getMinecraft().effectRenderer
+            .addEffect(new industries.angelic.mobrewindiceandfire.client.DreadFlame(w, x, y, z));
+    }
+
+    @Override
+    public void frozen(int id, int ticks) {
+        Minecraft mc = Minecraft.getMinecraft();
+        mc.func_152344_a(() -> { if (mc.theWorld != null) Frozen.show(mc.theWorld, id, ticks); });
+    }
+
+    @Override
+    public void breath(EntityIafDragon dragon, EntityIafDragon.Element element, double x, double y, double z) {
+        industries.angelic.mobrewindiceandfire.client.BreathMote.spawn(dragon, element, x, y, z);
+    }
+
+    @Override
+    public void dust(net.minecraft.world.World w, double x, int y, double z, int count) {
+        Minecraft mc = Minecraft.getMinecraft();
+        // The game drops its own block particles beyond 16 blocks, which a grown dragon spans.
+        if (mc.renderViewEntity == null || mc.renderViewEntity.getDistanceSq(x, y, z) > 4096) return;
+        int bx = net.minecraft.util.MathHelper.floor_double(x), bz = net.minecraft.util.MathHelper.floor_double(z);
+        net.minecraft.block.Block ground = w.getBlock(bx, y, bz);
+        if (ground.getMaterial()
+            .isLiquid()) return;
+        for (int i = 0; i < count >> mc.gameSettings.particleSetting; i++) mc.effectRenderer.addEffect(
+            new net.minecraft.client.particle.EntityDiggingFX(
+                w,
+                x,
+                y + 1.1,
+                z,
+                w.rand.nextGaussian() * .07,
+                w.rand.nextGaussian() * .07,
+                w.rand.nextGaussian() * .07,
+                ground,
+                w.getBlockMetadata(bx, y, bz)).applyColourMultiplier(bx, y, bz));
     }
 
     @SubscribeEvent
@@ -193,10 +300,13 @@ public final class ClientProxy extends CommonProxy {
             : down.getIsKeyPressed() ? -1 : mc.gameSettings.keyBindJump.getIsKeyPressed() ? 1 : 0;
         if (last != direction || direction != 0 && mc.thePlayer.ticksExisted % 4 == 0) RideKeys.send(direction);
         last = direction;
-        if (mc.thePlayer.ridingEntity instanceof EntityIafDragon) {
+        if (!(mc.thePlayer.ridingEntity instanceof EntityHippocampus)) {
             int keys = mc.currentScreen != null ? 0
                 : (breath.getIsKeyPressed() ? 1 : 0) | (strike.getIsKeyPressed() ? 2 : 0);
-            if (lastAttack != keys || keys != 0 && mc.thePlayer.ticksExisted % 4 == 0) RideKeys.send(4 + keys);
+            if (mc.currentScreen == null && mc.thePlayer.ridingEntity instanceof EntityIafDragon
+                && (mc.gameSettings.keyBindSprint.getIsKeyPressed() || mc.thePlayer.isSprinting())) keys |= 4;
+            if (lastAttack != keys || keys != 0 && mc.thePlayer.ticksExisted % 4 == 0)
+                RideKeys.send((mc.thePlayer.ridingEntity instanceof EntityIafDragon ? 16 : 4) + keys);
             lastAttack = keys;
         }
     }
@@ -204,6 +314,13 @@ public final class ClientProxy extends CommonProxy {
     @Override
     public Object getClientGuiElement(int id, net.minecraft.entity.player.EntityPlayer p, net.minecraft.world.World w,
         int x, int y, int z) {
+        if (id == industries.angelic.mobrewindiceandfire.block.Podium.GUI
+            && w.getTileEntity(x, y, z) instanceof industries.angelic.mobrewindiceandfire.block.Podium.Stand stand)
+            return new industries.angelic.mobrewindiceandfire.client.PodiumRenderer.Screen(p.inventory, stand);
+        if (id == MountContainer.GUI) {
+            MountContainer container = MountContainer.of(p, w, x);
+            return container == null ? null : new industries.angelic.mobrewindiceandfire.client.MountScreen(container);
+        }
         return id == 0
             && w.getTileEntity(x, y, z) instanceof industries.angelic.mobrewindiceandfire.block.DragonForge.Core tile
                 ? new industries.angelic.mobrewindiceandfire.client.ForgeScreen(p, tile)

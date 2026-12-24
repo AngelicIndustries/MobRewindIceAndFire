@@ -39,7 +39,7 @@ public final class ForgeContainer extends Container {
         if (index < 3) {
             if (!mergeItemStack(stack, 3, 39, true)) return null;
         } else {
-            int target = core.isItemValidForSlot(0, stack) ? 0 : 1;
+            int target = core.isItemValidForSlot(1, stack) ? 1 : 0;
             if (!core.isItemValidForSlot(target, stack) || !mergeItemStack(stack, target, target + 1, false))
                 return null;
         }
@@ -52,14 +52,14 @@ public final class ForgeContainer extends Container {
     @Override
     public void addCraftingToCrafters(ICrafting c) {
         super.addCraftingToCrafters(c);
-        c.sendProgressBarUpdate(this, 0, core.progress());
+        c.sendProgressBarUpdate(this, 0, core.shown());
     }
 
     @Override
     public void detectAndSendChanges() {
         super.detectAndSendChanges();
-        if (progress == core.progress()) return;
-        progress = core.progress();
+        if (progress == core.shown()) return;
+        progress = core.shown();
         for (Object c : crafters) ((ICrafting) c).sendProgressBarUpdate(this, 0, progress);
     }
 

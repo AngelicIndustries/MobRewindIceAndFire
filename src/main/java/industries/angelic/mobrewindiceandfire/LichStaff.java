@@ -27,7 +27,12 @@ final class LichStaff extends Item {
         if (w.spawnEntityInWorld(new EntityDreadSkull(w, p, null))) {
             stack.damageItem(1, p);
             data.setLong(key, now);
-            w.playSoundAtEntity(p, "mob.wither.shoot", .45F, 1.3F);
+            w.playSoundAtEntity(
+                p,
+                "mob.zombie.infect",
+                1,
+                .75F + .5F * p.getRNG()
+                    .nextFloat());
         }
         return stack;
     }

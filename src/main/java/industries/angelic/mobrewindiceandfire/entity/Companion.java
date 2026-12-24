@@ -1,5 +1,7 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.item.EntityItem;
@@ -7,15 +9,21 @@ import net.minecraft.entity.passive.EntityTameable;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.behavioral.entity.MobLocomotion;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.Habitat;
 
-public abstract class Companion extends EntityTameable implements HitPart.BoundedOwner {
+public abstract class Companion extends EntityTameable implements HitPart.BoundedOwner, Actor.Host {
 
+    private final Actor actor = Actor.of(this);
     private final AirTravel air;
     private final String species;
     private final int variants;
@@ -58,7 +66,8 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
         int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(boundingBox.minY),
             z = MathHelper.floor_double(posZ);
         net.minecraft.block.Block ground = worldObj.getBlock(x, y - 1, z);
-        return (Habitat.turf(ground) || this instanceof EntityHippogryph && Habitat.rock(ground))
+        return (Habitat.turf(ground)
+            || this instanceof EntityHippogryph && (Habitat.rock(ground) || Habitat.badlands(ground)))
             && worldObj.getFullBlockLightValue(x, y, z) > 8
             && worldObj.checkNoEntityCollision(boundingBox)
             && worldObj.getCollidingBoundingBoxes(this, boundingBox)
@@ -104,11 +113,42 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
         setAttackTarget(null);
         setRevengeTarget(null);
         worldObj.setEntityState(this, (byte) 7);
+        industries.angelic.mobrewindiceandfire.Achievements.tamed(p, this);
     }
 
     protected void stay(boolean value) {
         aiSit.setSitting(value);
         setSitting(value);
+    }
+
+    /** Says something about itself to a player. */
+    final void tell(EntityPlayer p, String key, Object... more) {
+        Object[] words = new Object[more.length + 1];
+        words[0] = new ChatComponentTranslation("entity." + CommonProxy.ID + "." + species + ".name");
+        System.arraycopy(more, 0, words, 1, more.length);
+        p.addChatMessage(new ChatComponentTranslation("message." + CommonProxy.ID + "." + key, words));
+    }
+
+    /** Whether something is another pet of its owner. */
+    protected final boolean kin(Entity e) {
+        return isTamed() && e instanceof EntityTameable pet
+            && pet.isTamed()
+            && func_152113_b().equals(pet.func_152113_b());
+    }
+
+    @Override
+    public boolean isOnSameTeam(EntityLivingBase other) {
+        return kin(other) || super.isOnSameTeam(other);
+    }
+
+    @Override
+    protected int getExperiencePoints(EntityPlayer p) {
+        return experienceValue > 0 ? experienceValue : super.getExperiencePoints(p);
+    }
+
+    /** Heals by itself, half a heart in about 45 seconds. */
+    protected final void mend() {
+        if (CreatureConfig.heals && rand.nextInt(900) == 0) heal(1);
     }
 
     protected static void consume(EntityPlayer p) {
@@ -122,7 +162,8 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
 
     /** The speed modifier for so many blocks a tick, for motors that scale it by the movement attribute. */
     final double pace(double blocks) {
-        return blocks / getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
+        // Slowness VII leaves no speed at all, and dividing by it would lose the mob in NaN.
+        return blocks / Math.max(.01, getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue());
     }
 
     /** Moves a swimmer as its motor or rider has it, without sinking. */
@@ -213,6 +254,29 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
     }
 
     @Override
+    public final Actor actor() {
+        return actor;
+    }
+
+    @Override
+    public void playLivingSound() {
+        super.playLivingSound();
+        if (!worldObj.isRemote) actor.offer(Actor.ANIMATION_SPEAK);
+    }
+
+    @Override
+    protected void damageEntity(DamageSource source, float damage) {
+        super.damageEntity(source, damage);
+        if (!worldObj.isRemote && isEntityAlive()) actor.offer(Actor.ANIMATION_SPEAK);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void handleHealthUpdate(byte status) {
+        if (!actor.hear(status)) super.handleHealthUpdate(status);
+    }
+
+    @Override
     protected String getLivingSound() {
         return sound("idle");
     }
@@ -252,6 +316,13 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
         }
     }
 
+    /** Throws something back from itself, whatever hit it. */
+    protected final void shove(Entity victim, double force, double lift) {
+        double dx = victim.posX - posX, dz = victim.posZ - posZ, length = Math.max(.01, Math.hypot(dx, dz));
+        victim.addVelocity(force * dx / length, lift, force * dz / length);
+        victim.velocityChanged = true;
+    }
+
     protected void dropRoll(net.minecraft.item.Item item, int max, int looting) {
         int count = rand.nextInt(max + 1) + rand.nextInt(looting + 1);
         if (count > 0) dropItem(item, count);
@@ -284,6 +355,7 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
     @Override
     public void onUpdate() {
         super.onUpdate();
+        actor.update();
         if (wings != null) wings.update(this);
         if (targets != null) targets.place(this);
     }

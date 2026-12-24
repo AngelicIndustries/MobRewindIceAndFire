@@ -35,7 +35,8 @@ public final class CreatureArmor extends ItemArmor {
     public enum Kind {
         DRAGON,
         TIDE,
-        TROLL
+        TROLL,
+        CHITIN
     }
 
     private final Kind kind;
@@ -53,6 +54,9 @@ public final class CreatureArmor extends ItemArmor {
         ArmorMaterial troll = EnumHelper.addArmorMaterial("MRIAF_TROLL", 20, new int[] { 3, 7, 5, 2 }, 10);
         for (int i = 0; i < EntityTroll.TYPES.length; i++)
             set(troll, EntityTroll.TYPES[i] + "_troll_leather", CommonProxy.trollLeather[i], Kind.TROLL, null);
+        ArmorMaterial chitin = EnumHelper.addArmorMaterial("MRIAF_CHITIN", 20, new int[] { 4, 8, 5, 3 }, 15);
+        for (int i = 0; i < 2; i++)
+            set(chitin, "myrmex_" + (i == 1 ? "jungle" : "desert"), MyrmexItems.chitin[i], Kind.CHITIN, null);
         MinecraftForge.EVENT_BUS.register(new ProjectileProtection());
     }
 
@@ -61,6 +65,7 @@ public final class CreatureArmor extends ItemArmor {
             case DRAGON -> Content.dragon(element);
             case TIDE -> Content.serpents;
             case TROLL -> Content.trolls;
+            case CHITIN -> Content.myrmex;
         };
         for (int i = 0; i < 4; i++) {
             Item piece = CommonProxy.item(
@@ -68,8 +73,10 @@ public final class CreatureArmor extends ItemArmor {
                 new CreatureArmor(active ? material : Inactive.MATERIAL, i, name, ingredient, kind, element));
             piece.setMaxDamage(material.getDurability(i));
             piece.setCreativeTab(net.minecraft.creativetab.CreativeTabs.tabCombat);
-            if (Content.allow(active, piece) && Content.recipes)
-                GameRegistry.addRecipe(new ItemStack(piece), PATTERNS[i], '#', ingredient);
+            if (!Content.allow(active, piece) || !Content.recipes) continue;
+            if (kind == Kind.TROLL && i == 0)
+                GameRegistry.addRecipe(new ItemStack(piece), "###", "U U", '#', ingredient, 'U', CommonProxy.trollTusk);
+            else GameRegistry.addRecipe(new ItemStack(piece), PATTERNS[i], '#', ingredient);
         }
     }
 
@@ -84,10 +91,14 @@ public final class CreatureArmor extends ItemArmor {
         this.ingredient = ingredient;
         this.kind = kind;
         this.element = element;
+        if (kind == Kind.CHITIN) {
+            texture = CommonProxy.ID + ":textures/models/armor/" + name + "_layer_" + (slot == 2 ? 2 : 1) + ".png";
+            return;
+        }
         String layer = switch (kind) {
             case DRAGON -> name;
             case TIDE -> "armor_" + name;
-            case TROLL -> "armor_troll_" + name.substring(0, name.indexOf('_'));
+            default -> "armor_troll_" + name.substring(0, name.indexOf('_'));
         };
         texture = CommonProxy.ID + ":textures/models/armor/" + layer + (slot == 2 ? "_legs" : "") + ".png";
     }
@@ -105,7 +116,7 @@ public final class CreatureArmor extends ItemArmor {
     @Override
     @SideOnly(Side.CLIENT)
     public net.minecraft.client.model.ModelBiped getArmorModel(EntityLivingBase wearer, ItemStack stack, int slot) {
-        return EquipmentModel.hide(kind, element, armorType, wearer);
+        return kind == Kind.CHITIN ? null : EquipmentModel.hide(kind, element, armorType, wearer);
     }
 
     @SideOnly(Side.CLIENT)
@@ -119,7 +130,7 @@ public final class CreatureArmor extends ItemArmor {
         if (kind == Kind.DRAGON) describeResistance(armorType, lines);
         else if (kind == Kind.TROLL)
             lines.add(I18n.format("message." + CommonProxy.ID + ".projectileResist", RESISTANCE[armorType]));
-        else lines.add(I18n.format("message." + CommonProxy.ID + ".tide"));
+        else if (kind == Kind.TIDE) lines.add(I18n.format("message." + CommonProxy.ID + ".tide"));
     }
 
     public static float breathDamage(EntityLivingBase victim, float amount) {

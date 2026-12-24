@@ -12,8 +12,9 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.LookGoals;
+import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
 import industries.angelic.behavioral.compat.modern.goal.RandomSwimmingGoal;
-import industries.angelic.behavioral.compat.modern.goal.TemptGoal;
 import industries.angelic.behavioral.core.nav.Free;
 import industries.angelic.behavioral.core.node.Nodes;
 import industries.angelic.behavioral.entity.Behavior;
@@ -30,25 +31,26 @@ public final class EntityHippocampus extends Mount {
     private static final double SURFACE_DEPTH = 22.0 / 16;
     private static final NavProfile WATER = NavProfile.of(Free.swimmer());
 
-    public static final Behavior<EntityHippocampus> BEHAVIOR = Behavior.builder(
-        Nodes.parallel(
-            "ai",
-            ModernGoals.<EntityHippocampus>goalSelector()
-                .add(1, "stay", MountGoals.Stay::new)
-                .add(2, "beached", BeachedGoal::new)
-                .add(3, "court", MountGoals.Court::new)
-                .add(4, "tempt", p -> new TemptGoal<EntityHippocampus>(p, WATER, .57, item -> false, false) {
-
-                    @Override
-                    protected boolean shouldFollow(EntityPlayer player) {
-                        return (mob.isTamingFood(player.getHeldItem()) || mob.isBreedingItem(player.getHeldItem()))
-                            && mob.canEntityBeSeen(player);
-                    }
-                })
-                .add(5, "dive", DiveGoal::new)
-                .add(6, "swim", p -> new RandomSwimmingGoal<>(p, WATER, .48, 20))
-                .build(),
-            ModernGoals.controls(h -> h.rider() != null, .2)))
+    public static final Behavior<EntityHippocampus> BEHAVIOR = Behavior
+        .builder(
+            Nodes.parallel(
+                "ai",
+                ModernGoals.<EntityHippocampus>goalSelector()
+                    .add(1, "stay", MountGoals.Stay::new)
+                    .add(2, "beached", BeachedGoal::new)
+                    .add(3, "court", MountGoals.Court::new)
+                    .add(4, "tempt", p -> new MountGoals.Tempt<>(p, WATER, .57))
+                    .add(5, "dive", DiveGoal::new)
+                    .add(
+                        6,
+                        "swim",
+                        p -> ModernGoals
+                            .onlyWhen(EntityHippocampus::isInWater, new RandomSwimmingGoal<>(p, WATER, .48, 20)))
+                    .add(7, "crawl", p -> ModernGoals.onlyWhen(h -> !h.isInWater(), new RandomStrollGoal<>(p, NAV, 1)))
+                    .add(9, "lookAtPlayer", p -> new LookGoals.LookAtPlayer<>(p, NAV, EntityPlayer.class, 6))
+                    .add(9, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
+                    .build(),
+                ModernGoals.controls(h -> h.rider() != null, .2)))
         .motor(
             SwitchMotor.steering(
                 EntityHippocampus::isInWater,
@@ -60,16 +62,12 @@ public final class EntityHippocampus extends Mount {
 
     public EntityHippocampus(World world) {
         super(world, "hippocampus", 1.95F, .95F, 6);
+        experienceValue = 2;
     }
 
     @Override
     public boolean isCreatureType(net.minecraft.entity.EnumCreatureType type, boolean counting) {
         return type == net.minecraft.entity.EnumCreatureType.waterCreature && (!counting || !isTamed());
-    }
-
-    @Override
-    protected boolean canDespawn() {
-        return !isTamed() && !getLeashed();
     }
 
     @Override
@@ -93,6 +91,11 @@ public final class EntityHippocampus extends Mount {
     @Override
     protected double seatHeight() {
         return isInWater() ? .6 : .2;
+    }
+
+    @Override
+    protected float foldingSpeed() {
+        return .025F;
     }
 
     @Override
@@ -163,7 +166,14 @@ public final class EntityHippocampus extends Mount {
         EntityPlayer p = rider();
         if (p != null && ticksExisted % 20 == 0)
             p.addPotionEffect(new PotionEffect(Potion.waterBreathing.id, 30, 0, true));
-        if (!isInWater()) walk(0, 0);
+        mend();
+        if (!isInWater() && p != null) {
+            // It drags itself along, and hops when told to rise.
+            rotationYaw = prevRotationYaw = rotationYawHead = renderYawOffset = p.rotationYaw;
+            if (climb() > 0 && onGround) jump();
+            setAIMoveSpeed(.036F);
+            walk(p.moveStrafing * .5F, p.moveForward * (p.moveForward > 0 ? 1 : .25F));
+        } else if (!isInWater()) walk(side, forward);
         else if (p != null) steer(p, .43);
         else swim();
     }
@@ -171,7 +181,7 @@ public final class EntityHippocampus extends Mount {
     /** Out of the water it can only flop back to it. */
     private static final class BeachedGoal extends MountGoals.MountGoal<EntityHippocampus> {
 
-        private int next;
+        private int next, x, z;
 
         BeachedGoal(String path) {
             super(path);
@@ -179,22 +189,34 @@ public final class EntityHippocampus extends Mount {
 
         @Override
         public boolean canUse() {
-            return !mob.isInWater();
+            if (mob.isInWater() || mob.riddenByEntity != null || mob.ticksExisted < next) return false;
+            next = mob.ticksExisted + 40 + random().nextInt(20);
+            return findWater();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return !mob.isInWater() && mob.riddenByEntity == null && mob.ticksExisted < next + 100;
+        }
+
+        private boolean findWater() {
+            int a = MathHelper.floor_double(mob.posX), y = MathHelper.floor_double(mob.posY),
+                c = MathHelper.floor_double(mob.posZ);
+            for (int r = 0; r <= 10; r++)
+                for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz += Math.abs(dx) == r ? 1 : 2 * r) {
+                    if (!mob.waterAt(a + dx, y - 1, c + dz)) continue;
+                    x = a + dx;
+                    z = c + dz;
+                    return true;
+                }
+            return false;
         }
 
         @Override
         public void tick() {
-            if (mob.ticksExisted < next) return;
-            next = mob.ticksExisted + 20;
-            int x = MathHelper.floor_double(mob.posX), y = MathHelper.floor_double(mob.posY),
-                z = MathHelper.floor_double(mob.posZ);
-            for (int r = 0; r <= 6; r++)
-                for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz += Math.abs(dx) == r ? 1 : 2 * r) {
-                    if (!mob.waterAt(x + dx, y - 1, z + dz)) continue;
-                    double push = .23 / Math.max(1, Math.sqrt(dx * dx + dz * dz));
-                    moveControl().launch(push * dx, mob.onGround ? .2 : mob.motionY, push * dz);
-                    return;
-                }
+            if (!mob.onGround) return;
+            double dx = x + .5 - mob.posX, dz = z + .5 - mob.posZ, push = .23 / Math.max(1, Math.hypot(dx, dz));
+            moveControl().launch(push * dx, .2, push * dz);
         }
     }
 

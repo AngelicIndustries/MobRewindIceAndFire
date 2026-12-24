@@ -122,6 +122,7 @@ final class WingSpace {
         if (!mob.worldObj.isRemote && mob.ticksExisted >= nextCheck
             && (!rest.kept(mob, 0) || mob.ticksExisted >= nextCheck + 7)) {
             nextCheck = mob.ticksExisted + 3;
+            rest.placed(mob, 0);
             byte mask = 0;
             if (mob.isEntityAlive() && mob.ridingEntity == null) {
                 var pose = new industries.angelic.behavioral.entity.body.BodyPose(

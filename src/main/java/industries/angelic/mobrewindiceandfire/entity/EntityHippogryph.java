@@ -1,11 +1,16 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntityAnimal;
+import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.passive.EntityTameable;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
@@ -16,9 +21,13 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
+import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraftforge.common.BiomeDictionary;
+import net.minecraftforge.common.BiomeDictionary.Type;
 
 import industries.angelic.behavioral.compat.modern.ModernGoals;
 import industries.angelic.behavioral.compat.modern.goal.FloatGoal;
+import industries.angelic.behavioral.compat.modern.goal.LookGoals;
 import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
 import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
 import industries.angelic.behavioral.core.motion.WalkProfile;
@@ -26,6 +35,7 @@ import industries.angelic.behavioral.core.node.Nodes;
 import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.GryphEgg;
 
 public final class EntityHippogryph extends Mount {
@@ -50,8 +60,8 @@ public final class EntityHippogryph extends Mount {
                             EntityAnimal.class,
                             20,
                             12,
-                            EntityHippogryph::hunts,
-                            e -> !(e instanceof EntityTameable) && e.width <= 1.7F))
+                            h -> h.hunts() || h.owned(),
+                            EntityHippogryph::livestock))
                     .build(),
                 ModernGoals.<EntityHippogryph>goalSelector()
                     .add(0, "float", p -> new FloatGoal<>(p, NAV))
@@ -59,12 +69,15 @@ public final class EntityHippogryph extends Mount {
                     .add(2, "court", MountGoals.Court::new)
                     .add(3, "treat", TreatGoal::new)
                     .add(4, "attack", AttackGoal::new)
+                    .add(5, "tempt", p -> new MountGoals.Tempt<>(p, NAV, 1))
                     .add(
                         5,
                         "fly",
                         p -> new MountGoals.IdleFlight<>(p, 450, 140, 180, .24, h -> !h.isInWater() && h.openSky()))
                     .add(6, "home", p -> new HomeGoal<>(p, NAV))
                     .add(7, "wander", p -> new RandomStrollGoal<>(p, NAV, 1))
+                    .add(9, "lookAtPlayer", p -> new LookGoals.LookAtPlayer<>(p, NAV, EntityPlayer.class, 6))
+                    .add(9, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
                     .build(),
                 ModernGoals.controls(h -> h.rider() != null, .2)))
         .walk(WalkProfile.NATURAL)
@@ -72,10 +85,13 @@ public final class EntityHippogryph extends Mount {
         .rotationOwnedByMobWhile(Mount::carried)
         .build();
 
+    public static final int DODO = 7;
     private int feedings;
+    private Entity prey;
 
     public EntityHippogryph(World world) {
         super(world, "hippogryph", 1.7F, 1.6F, 8);
+        experienceValue = 10;
     }
 
     @Override
@@ -87,8 +103,33 @@ public final class EntityHippogryph extends Mount {
     @Override
     public net.minecraft.entity.IEntityLivingData onSpawnWithEgg(net.minecraft.entity.IEntityLivingData data) {
         net.minecraft.entity.IEntityLivingData result = super.onSpawnWithEgg(data);
-        if (variant() == 7) setVariant(rand.nextInt(7));
+        setVariant(
+            coat(worldObj.getBiomeGenForCoords(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)), rand));
         return result;
+    }
+
+    private static boolean is(BiomeGenBase biome, Type... types) {
+        for (Type type : types) if (!BiomeDictionary.isBiomeOfType(biome, type)) return false;
+        return true;
+    }
+
+    /** One of the coats at home in a biome. White ones only live on snowy peaks. */
+    static int coat(BiomeGenBase biome, Random rand) {
+        List<Integer> coats = new ArrayList<>();
+        boolean high = is(biome, Type.MOUNTAIN), wooded = is(biome, Type.FOREST);
+        if (is(biome, Type.MESA)) {
+            coats.add(0);
+            if (high || is(biome, Type.HILLS)) coats.add(2);
+        } else if (high && !is(biome, Type.SNOWY)) coats.add(1);
+        if (is(biome, Type.SAVANNA)) coats.add(3);
+        if (is(biome, Type.SNOWY) && (high || is(biome, Type.HILLS))) coats.add(wooded ? 4 : 6);
+        return coats.isEmpty() ? rand.nextInt(6) : coats.get(rand.nextInt(coats.size()));
+    }
+
+    @Override
+    protected boolean likes(ItemStack held) {
+        return matches(held, Items.chicken, "rabbit", "foodRabbitraw")
+            || matches(held, Items.cooked_chicken, "cooked_rabbit", "foodRabbitcooked");
     }
 
     @Override
@@ -140,9 +181,9 @@ public final class EntityHippogryph extends Mount {
             return true;
         }
         if (owns(p) && food != null) {
-            if (food.getItem() == Items.speckled_melon && variant() != 7) {
+            if (food.getItem() == Items.speckled_melon && variant() != DODO) {
                 if (!worldObj.isRemote) {
-                    setVariant(7);
+                    setVariant(DODO);
                     consume(p);
                     playSound("mob.zombie.infect", 1, 1);
                 }
@@ -164,12 +205,14 @@ public final class EntityHippogryph extends Mount {
     @Override
     protected void command(EntityPlayer p) {
         if (p.isSneaking()) {
-            if (hasHome()) detachHome();
-            else setHomeArea(
-                MathHelper.floor_double(posX),
-                MathHelper.floor_double(posY),
-                MathHelper.floor_double(posZ),
-                16);
+            if (hasHome()) {
+                detachHome();
+                tell(p, "home.false");
+                return;
+            }
+            int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(posY), z = MathHelper.floor_double(posZ);
+            setHomeArea(x, y, z, 16);
+            tell(p, "home.true", x, y, z);
         } else super.command(p);
     }
 
@@ -183,9 +226,51 @@ public final class EntityHippogryph extends Mount {
 
     @Override
     public boolean attackEntityAsMob(Entity victim) {
-        if (victim == getOwner()) return false;
-        swingItem();
-        return victim.attackEntityFrom(DamageSource.causeMobDamage(this), 5);
+        Clip playing = actor().getAnimation();
+        if (victim == getOwner() || playing == Actor.ANIMATION_BITE || playing == Actor.ANIMATION_SCRATCH) return false;
+        prey = victim;
+        actor().play(rand.nextBoolean() ? Actor.ANIMATION_SCRATCH : Actor.ANIMATION_BITE);
+        return true;
+    }
+
+    @Override
+    public void act(Clip clip, int tick) {
+        if (worldObj.isRemote || tick != 6 || clip != Actor.ANIMATION_BITE && clip != Actor.ANIMATION_SCRATCH) return;
+        Entity victim = prey;
+        prey = null;
+        // A rider aims from the saddle.
+        if (victim == null || victim.isDead || getDistanceSqToEntity(victim) >= (rider() == null ? 8 : 36)) return;
+        if (victim.attackEntityFrom(DamageSource.causeMobDamage(this), 5) && clip == Actor.ANIMATION_SCRATCH)
+            shove(victim, .35, victim.onGround ? 1.3 : 1);
+    }
+
+    @Override
+    protected float openingSpeed() {
+        return .025F;
+    }
+
+    @Override
+    protected float foldingSpeed() {
+        return .025F;
+    }
+
+    @Override
+    protected double riderReach() {
+        return 3;
+    }
+
+    private boolean owned() {
+        return isTamed() && Config.hippogryphsHunt
+            && !isChild()
+            && !isSitting()
+            && !isInLove()
+            && riddenByEntity == null;
+    }
+
+    private static boolean livestock(EntityAnimal e) {
+        return e.width <= 1.7F && !(e instanceof EntityHippogryph)
+            && !(e instanceof EntityTameable pet && pet.isTamed())
+            && !(e instanceof EntityHorse horse && horse.isTame());
     }
 
     private boolean hunts() {
@@ -220,6 +305,9 @@ public final class EntityHippogryph extends Mount {
 
     @Override
     protected void travel(float side, float forward) {
+        mend();
+        if (airborne() && !onGround && ticksExisted % 20 == 0)
+            playSound("mob.enderdragon.wings", 2, .6F + rand.nextFloat() * .6F);
         EntityPlayer p = rider();
         if (p != null) {
             if (climb() > 0) fly(true);

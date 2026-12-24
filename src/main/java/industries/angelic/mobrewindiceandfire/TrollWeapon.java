@@ -12,11 +12,13 @@ import com.google.common.collect.Multimap;
 
 public final class TrollWeapon extends ItemSword {
 
+    private static final ToolMaterial MATERIAL = net.minecraftforge.common.util.EnumHelper
+        .addToolMaterial("MRIAF_TROLL_WEAPON", 2, 300, 10, 1, 1)
+        .setRepairItem(new ItemStack(net.minecraft.init.Blocks.stone));
     public final int weapon;
 
     public TrollWeapon(int index) {
-        super(ToolMaterial.IRON);
-        setMaxDamage(300);
+        super(MATERIAL);
         weapon = index;
     }
 

@@ -10,7 +10,7 @@ Wild Pixies can take one stack from the main inventory. Hotbar slots, armor and 
 Hitting the thief can knock the stack loose. Catching it in an empty jar makes it drop the stolen stack.
 
 Craft an empty jar with glass around the outside of a crafting grid, replacing the top middle glass
-with a plank. Place a filled jar and right-click after 24,000 loaded ticks to collect Pixie Dust.
+with a plank. Place a filled jar and right-click after 24,000 loaded ticks to collect Pixie Dust, or put a hopper under it.
 Normally, breaking the jar releases the Pixie. To craft a house, put a red mushroom above a U of five planks.
 
 With Adventura Arcana Core, breaking a jar returns it with the Pixie inside. Sneak and right-click
@@ -33,7 +33,7 @@ and restart after changing them.
 | Creature | Where | Tame | Breed |
 | --- | --- | --- | --- |
 | Hippocampus | Oceans | Feed kelp or raw fish. Each feeding has a one in three chance. | Feed prismarine crystals or nether quartz. |
-| Hippogryph | Mountains | Right-click with rabbit feet or raw chicken, or drop them nearby. Taming takes four to eight feedings. | Feed rabbit stew or mushroom stew. Use the egg on a clear block to hatch it. |
+| Hippogryph | Mountains | Right-click with rabbit feet or raw chicken, or drop them nearby. Taming takes four to eight feedings. | Feed rabbit stew or mushroom stew. Throw the egg to hatch it. The foal is yours. |
 
 Hold any of these plants to lure a Hippocampus. Right-click to feed it for the same taming chance as raw
 fish. Each feeding restores five health.
@@ -44,14 +44,16 @@ fish. Each feeding restores five health.
 Hearts signal a successful tame. A newly tamed Hippogryph sits down.
 Aim at the body and right-click an adult you own with a saddle, chest or armor to equip it.
 In Creative, the saddle stays in your hand. Switch to an empty slot to ride.
+Sneak and right-click with an empty hand to open the equipment screen. A chest adds 15 slots.
 Hippocampi use horse armor.
 For Hippogryph armor, put a feather on each side of iron, gold or diamond horse armor.
-Sneak and right-click with an empty hand to open saddlebags, or with shears to remove all equipment and cargo.
+Sneak and right-click with shears to remove all equipment and cargo.
 
 * Use a stick to toggle staying. Sneak and use the stick on a Hippogryph to set or clear its home.
 * Right-click a saddled adult with an empty hand to mount. Steer with movement keys and look where you want to go.
 * Hold Jump to ascend or take off. Hold Descend on Mount (X by default) to dive or land. Sneak to dismount.
 * A ridden Hippocampus gives the rider Water Breathing.
+* Tame Hippogryphs told to wander hunt livestock. Turn this off with `tameHippogryphsHunt`.
 * Feed an injured Hippogryph meat to heal it. A glistering melon turns it into the Dodo variant.
 
 With An Extra Touch and Shoulder Surfing, you can orbit a stationary mount in decoupled camera mode.
@@ -83,14 +85,17 @@ Chickens can also lay a Rotten Egg. Throwing one has a one in four chance to hat
 Swamp flocks attack players, villagers and golems. Expect two volleys of four feathers per attack
 and pecks at close range. Killing a bird can send the rest of the flock fleeing.
 
+Flocks are placed with new swamp chunks and don't despawn. Birds drop feathers for arrows and other gear.
+
 ## Ghosts and Trolls
 
 Graveyard Soil spawns Ghosts at night. Look for small graveyards in plains and forests.
 Ghosts pass through walls and fade in direct daylight. Some player deaths after PvP can also leave a Ghost.
+Opening the graveyard's cursed chest calls one.
 
 Forest, mountain and frost Trolls live underground. Arrows bounce off. Move out of reach when a Troll
 raises its weapon. Lead one into daylight to turn it to stone. Hit the statue ten times with a pickaxe.
-Silk Touch recovers a placeable statue.
+Silk Touch recovers a placeable statue. A Troll that can't reach you smashes the wall between you.
 
 ## The Dread
 
@@ -99,7 +104,8 @@ creatures. Their minions can raise victims too. The Dread include Thralls, Ghoul
 Knights and Horses. Spawn a Knight next to a free adult Dread Horse to see it mount.
 Liches killed by players have a one in three chance to drop a Dread Key. Look for a Mausoleum on
 snowy land in new Overworld chunks. Right-click the central lock on the wooden gate with the key.
-Watch for two Dread spawners guarding the chests. The gate stays open once unlocked.
+The Mausoleum has two floors with 18 chests and 13 Dread spawners. The gate stays open once unlocked.
+Its natural blocks can't be mined.
 
 ## Hydras
 
@@ -120,11 +126,11 @@ two generation chances are configurable. Hydras also require structures to be en
 
 ## Myrmex
 
-Look for a resin-lined entrance in a desert or jungle. The underground hive has a queen, a nursery
-and food storage. Workers collect food and resin. Soldiers defend the colony. Sentinels hide outside
-and Royals fly under open sky. Adult Royals can pair after 400 ticks outside, away from their
-home hives. A pair that lands and stays together for five seconds produces a Queen. She looks for
-clear grass or sand to dig a nest with three Workers. Both `mobGriefing` and `royalNests` must be on.
+Look for a resin-lined entrance in a desert or jungle. The underground hive has a queen, nurseries,
+food rooms and long tunnels. Workers gather items and crops, store them in cocoons and carry the brood.
+Soldiers defend the colony and escort others. Sentinels hide outside, grab prey and hold it.
+Royals fly under open sky and can pair there. A pair that lands and stays together produces a Queen,
+who digs a new nest in clear grass or sand. Both `mobGriefing` and `royalNests` must be on.
 The Swarm item calls five temporary allies and has a 90-second cooldown.
 
 Drop matching jungle or desert resin near a Worker. Each piece collected adds five reputation with
@@ -136,8 +142,9 @@ that hive. Sneak and right-click an adult with an empty hand to check your reput
 | 50 | Right-click an adult to trade. |
 | 75 | Right-click an adult with a matching Myrmex Staff to bind it. |
 
-Use the bound staff in the air to check the population and location. Sneak and use it to pause
-or resume egg laying. Place eggs under cover. By default they hatch after 3,000 loaded ticks,
+Use the bound staff to open the room editor. It lists the rooms and adds a food room, nursery, entrance
+or other room where you stand, removes rooms, and turns egg laying on or off. Each caste has its own trades.
+Place eggs under cover. By default they hatch after 3,000 loaded ticks,
 then spend 35,000 ticks each as a larva and a pupa. A Queen egg can start a new colony.
 
 ## Dragons
@@ -169,16 +176,23 @@ Feed a male and a female of the same element at stage 4 or higher to breed them.
 35 blocks of each other and in sight. The egg appears by the mother after three seconds.
 
 * In Creative, use Creative Dragon Meal to tame a wild dragon.
-* Sneak and right-click with an empty hand to cycle between wandering, sitting and following.
-  A Dragon Command Staff also cycles orders. Sneak with the staff to set or clear home.
+* Use a Dragon Command Staff to cycle between wandering, sitting and following. Sneak with the staff
+  to set or clear home.
+* Sneak and right-click with an empty hand to open the equipment screen.
 * Right-click your stage 1 dragon with an empty hand to carry it on your shoulder. Press X to
   put it down. You can carry one at a time. The dragon gets down when it reaches stage 2.
 * Right-click a stage 3 or older dragon with an empty hand to ride. Hold Jump to fly, X to descend,
-  R to breathe and G to bite. Sneak to dismount. Use the Dragon Flute to call flying dragons down.
+  R to breathe and G to bite. Sneak to dismount.
+* The Dragon Flute calls down every flying pet you own within 8 chunks.
 * Right-click with dragon armor to equip the head, neck, body or tail. Sneak and use shears to remove it.
 * Use an empty Dragon Horn on your unmounted dragon to store it. Use the horn on top of a block
   with enough room to release it.
 * Ice Dragons can swim underwater. Press X to dive and Jump to rise. Keep holding Jump to take off.
+
+Wild dragons fight with bites, tail, wings, roars, charges and breath, and pick up small prey.
+Breath burns, freezes or shocks the ground, which recovers with time. Dragons break weak blocks in their way.
+`mobGriefing`, `dragonGriefing` and `breathChangesTerrain` control this. Ice breath freezes its victims in place.
+Taking gold from a dragon's hoard or opening its chests makes it angry.
 
 Craft a Summoning Crystal from Dragon Blood, an ender pearl, a diamond and an emerald in any order.
 Use the crystal on your dragon of the matching element. Right-click the top of a block with room for
@@ -221,6 +235,28 @@ the same material. You can mix colors and materials when wearing the pieces.
 
 For the last three rows, the helmet and boots each reduce the listed damage by 10%, leggings by 20% and chestplate by 30%.
 The full 70% bonus applies before normal armor. Breath protection does not prevent bites or burning.
+
+## Gear from drops
+
+* Dragon bones: sword, tools, bow and arrows. Add Dragon Blood to the sword for fire, ice or lightning.
+* Myrmex chitin: tools and armor in desert and jungle colors. Stingers make better swords.
+* Special arrows from Stymphalian, Amphithere, Sea Serpent and Hydra drops.
+* Legendary weapons: Tide Trident, Phantasmal Blade, Cockatrice Scepter, Pixie Wand, Feather Dagger and Bundle,
+  Macuahuitl, Talon Sword and Hippocampus Slapper. Their tooltips say what they do.
+* Skulls go on floors and walls. Sneak and right-click to turn one, hit it to take it back.
+
+NEI shows the recipes, what each Dragonforge makes, and notes on eggs, blood, stews and skulls.
+
+## Materials, chains and scribes
+
+Silver and copper ore generate everywhere, sapphire in snowy biomes. Silver weapons hurt undead more.
+Coins stack into piles of eight layers. Podiums display any item, dragon eggs included.
+Fire, Frost and Lightning Lilies grow in warm, snowy and savanna biomes and go into the breeding stews.
+
+Use a Chain on a mob to lead it, then on a wall to tie it there. A Sticky Chain can also tie two mobs together.
+
+Scribes are villagers with their own houses in new villages. They trade in Ice and Fire goods.
+The mod also has a page of achievements.
 
 ## Optional integrations
 
@@ -268,6 +304,19 @@ roosts, dens and Fire Dragonsteel. Ice and Lightning Dragons keep their own sett
 Set `B:structures=false` in `content` to keep mobs and spawn eggs without generating structures.
 Existing structures stay in place. Breeding eggs are separate from creative spawn eggs.
 
+Four more sections switch single things:
+
+* `structures`: `dragonDens`, `dragonRoosts`, `dragonSkeletons`, `graveyards`, `hydraLairs`, `mausoleums`,
+  `myrmexHives`, `pixieVillages`, `scribeHouses`.
+* `features`: materials (`silver`, `copper`, `sapphire`, `coinPiles`, `lilies`, `podiums`, `chains`), `scribes`,
+  `achievements`, `creativeTabs`, weapon effects, Myrmex habits, and each dragon attack and habit.
+* `items`: every item and block by name. One that is off has no recipe, use, drop or loot, and is hidden from
+  the creative tabs and NEI.
+* `client`: `customMainMenu`, `dragonCamera`, `dragonAutoThirdPerson` and `flightBobbing`.
+
+The other sections hold numbers such as health, damage, ranges and generation chances.
+Existing config files keep their old values when a default changes.
+
 The `integrations` section controls `cameraShakes`, `mountCamera`, `coloredLights`, `biomic`,
 `saltyMod`, `plantMegaPack`, `nimbleSpiders` and `critterJars`.
 With the matching Adventura Arcana Core update,
@@ -298,11 +347,21 @@ Restart after editing. For automated checks run
 
 The reference is [Ice and Fire for Forge 1.20.1](https://modrinth.com/mod/ice-and-fire-dragons/version/EzN8KQYF).
 The client reads the pinned model constructors as data and builds Salamander model parts.
-Animation and steering are implemented for 1.7.10. The first pass uses a compact village layout,
-direct equipment interactions, 18 storage slots and block-use egg hatching. Vanilla 1.7.10 lacks Luck
-and Unluck, so one Pixie color uses Night Vision and Blindness. The vanilla food alternatives in the
-table are also accepted when backported foods are present.
+Animation and steering are implemented for 1.7.10.
 
-Myrmex use compact hives, a smaller trade list and staff controls in place of a room editor.
-Dragon breath damages creatures and powers Dragonforges. It leaves terrain intact. The incubation
-and equipment controls above apply to this port.
+* Not included: Sirens, Cyclopes, Death Worms, Gorgons, the Dread Queen, the bestiary and the lectern.
+  1.7.10 has no banners, so there are no banner patterns.
+* Vanilla 1.7.10 lacks Luck and Unluck, so one Pixie color uses Night Vision and Blindness.
+  Ambrosia gives no Luck.
+* Levitation is upward motion with sparks, without an icon. There are no shields for the Macuahuitl to disable.
+* Copper ore drops itself. Frost Stew uses quartz and Lightning Stew a gold ingot.
+* The Scribe has no job site. He learns new trades as other 1.7.10 villagers do.
+* Vanilla villages only generate in plains, deserts and savannas, so the taiga and snowy Scribe houses
+  need a mod that adds village biomes.
+
+## For mod developers
+
+Two events on Forge's bus can be canceled:
+
+* `api.GriefEvent` before a dragon, Troll, Sea Serpent or Myrmex changes a block.
+* `api.DragonBreathEvent` where a dragon's breath lands.

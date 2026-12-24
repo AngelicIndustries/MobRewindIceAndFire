@@ -7,41 +7,36 @@ import net.minecraft.entity.EntityLivingBase;
 import industries.angelic.behavioral.entity.Brain;
 import industries.angelic.behavioral.host.Hosts;
 
-/** Notices when a body stands exactly as it last did, so its rig need not be posed again. */
+/** Notices when a body stands exactly as it did when its parts were last placed, so its rig need not be posed again. */
 final class RestPose {
 
     private double x = Double.NaN, y, z;
     private float yaw, head, pitch, stride, gait;
     private int state;
 
-    /** Remembers the new pose if it differs. State is whatever else shapes the rig, such as its age. */
+    /** State is whatever else shapes the rig, such as its age. */
     boolean kept(Entity e, int now) {
-        float body = e.rotationYaw, look = 0, swing = 0, amount = 0;
-        if (e instanceof EntityLivingBase living) {
-            body = living.renderYawOffset;
-            look = living.rotationYawHead;
-            swing = living.limbSwing;
-            amount = living.limbSwingAmount;
-        }
+        if (x != e.posX || y != e.posY || z != e.posZ || pitch != e.rotationPitch || state != now) return false;
+        if (!(e instanceof EntityLivingBase living)) return yaw == e.rotationYaw;
         // The gait fades out for seconds after the last step.
-        if (x == e.posX && y == e.posY
-            && z == e.posZ
-            && yaw == body
-            && head == look
-            && pitch == e.rotationPitch
-            && state == now
-            && Math.abs(stride - swing) < .02F
-            && Math.abs(gait - amount) < .02F) return true;
+        return yaw == living.renderYawOffset && head == living.rotationYawHead
+            && Math.abs(stride - living.limbSwing) < .02F
+            && Math.abs(gait - living.limbSwingAmount) < .02F;
+    }
+
+    /** To call whenever the parts are placed, and only then: a move on a skipped tick must still count later. */
+    void placed(Entity e, int now) {
         x = e.posX;
         y = e.posY;
         z = e.posZ;
-        yaw = body;
-        head = look;
+        yaw = e.rotationYaw;
         pitch = e.rotationPitch;
-        stride = swing;
-        gait = amount;
         state = now;
-        return false;
+        if (!(e instanceof EntityLivingBase living)) return;
+        yaw = living.renderYawOffset;
+        head = living.rotationYawHead;
+        stride = living.limbSwing;
+        gait = living.limbSwingAmount;
     }
 
     /**

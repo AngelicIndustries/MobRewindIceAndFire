@@ -2,15 +2,18 @@ package industries.angelic.mobrewindiceandfire.entity;
 
 import java.util.Locale;
 
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
-import net.minecraft.inventory.InventoryBasic;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 import net.minecraftforge.oredict.OreDictionary;
 
@@ -20,6 +23,8 @@ import industries.angelic.behavioral.entity.SteerMotor;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
+import industries.angelic.mobrewindiceandfire.MountContainer;
+import industries.angelic.mobrewindiceandfire.Reactions;
 
 public abstract class Mount extends Companion {
 
@@ -31,19 +36,17 @@ public abstract class Mount extends Companion {
     static final SteerMotor.Profile FLIGHT = SteerMotor.Profile.FLYER.withTurnRate(14)
         .drifting();
 
-    private final ItemStack[] gear = new ItemStack[3];
-    private final InventoryBasic bags = new InventoryBasic("container.mobrewindiceandfire.bags", false, 18) {
-
-        @Override
-        public boolean isUseableByPlayer(EntityPlayer player) {
-            return isEntityAlive() && owns(player) && chested() && getDistanceSqToEntity(player) < 64;
-        }
-    };
+    private final MountGear gear = new MountGear(this);
+    /** From saves with three more saddlebag slots than there are now. */
+    private java.util.List<ItemStack> spill;
+    private boolean loading;
     private int verticalTicks;
     private int verticalInput;
     // Network updates are consumed on the next world tick. Zero means no new input.
     private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
-    private int tookOff;
+    private volatile boolean struck;
+    private int nextStrike;
+    int tookOff;
     private float flight, prevFlight, sitting, prevSitting;
 
     public float flightPose(float partial) {
@@ -90,6 +93,11 @@ public abstract class Mount extends Companion {
         dataWatcher.updateObject(21, (byte) (enabled ? flags() | 16 : flags() & ~16));
     }
 
+    /** Comes down from the air, as told with a flute. */
+    public void land() {
+        fly(false);
+    }
+
     private int armorType(Item item) {
         if (!Content.equipment) return 0;
         if (item == null) return 0;
@@ -104,14 +112,36 @@ public abstract class Mount extends Companion {
 
     @Override
     public int getTotalArmorValue() {
-        return armor() == 3 ? 20 : armor() * 7;
+        // Golden and diamond armor were 20 and 30, but a hit was never cut by more than 20 there.
+        return armor() == 0 ? 0 : armor() == 1 ? 10 : armor() == 2 ? 17 : 20;
     }
 
-    private void syncGear() {
-        int flags = (airborne() ? 16 : 0) + (gear[0] != null ? 1 : 0)
-            + (gear[1] != null ? 2 : 0)
-            + (gear[2] != null ? 4 * armorType(gear[2].getItem()) : 0);
+    void syncGear() {
+        if (worldObj.isRemote || loading) return;
+        boolean had = chested();
+        ItemStack armor = gear.getStackInSlot(MountGear.ARMOR);
+        int flags = (airborne() ? 16 : 0) + (gear.getStackInSlot(MountGear.SADDLE) != null ? 1 : 0)
+            + (gear.getStackInSlot(MountGear.CHEST) != null ? 2 : 0)
+            + (armor != null ? 4 * armorType(armor.getItem()) : 0);
         dataWatcher.updateObject(21, (byte) flags);
+        if (had && !chested()) gear.drop(MountGear.BAGS);
+    }
+
+    /** What its equipment screen shows. */
+    public IInventory gear() {
+        return gear;
+    }
+
+    /** Whether a stack belongs in a slot of its equipment screen. */
+    public boolean fits(int slot, ItemStack stack) {
+        if (stack == null) return false;
+        Item item = stack.getItem();
+        return switch (slot) {
+            case MountGear.SADDLE -> item == Items.saddle;
+            case MountGear.CHEST -> item == Item.getItemFromBlock(Blocks.chest);
+            case MountGear.ARMOR -> armorType(item) > 0;
+            default -> chested();
+        };
     }
 
     protected static boolean matches(ItemStack s, Item fallback, String name, String ore) {
@@ -145,25 +175,25 @@ public abstract class Mount extends Companion {
             if (!worldObj.isRemote) command(p);
             return true;
         }
+        if (s == null && p.isSneaking()) {
+            MountContainer.open(p, this);
+            return true;
+        }
         if (isChild() || riddenByEntity != null) return false;
-        int slot = item == Items.saddle ? 0
-            : item == Item.getItemFromBlock(Blocks.chest) ? 1 : armorType(item) > 0 ? 2 : -1;
-        if (slot >= 0 && gear[slot] == null) {
+        int slot = fits(MountGear.SADDLE, s) ? MountGear.SADDLE
+            : fits(MountGear.CHEST, s) ? MountGear.CHEST : fits(MountGear.ARMOR, s) ? MountGear.ARMOR : -1;
+        if (slot >= 0 && gear.getStackInSlot(slot) == null) {
             if (!worldObj.isRemote) {
-                gear[slot] = s.copy();
-                gear[slot].stackSize = 1;
+                ItemStack worn = s.copy();
+                worn.stackSize = 1;
                 consume(p);
-                syncGear();
+                gear.setInventorySlotContents(slot, worn);
                 playSound("mob.horse.leather", 1, 1);
             }
             return true;
         }
         if (p.isSneaking() && item == Items.shears) {
             if (!worldObj.isRemote) unpack();
-            return true;
-        }
-        if (s == null && p.isSneaking() && chested()) {
-            if (!worldObj.isRemote) p.displayGUIChest(bags);
             return true;
         }
         if (s == null && !p.isSneaking() && saddled() && p.ridingEntity == null) {
@@ -177,20 +207,34 @@ public abstract class Mount extends Companion {
         return false;
     }
 
+    /** Whether a held item makes it follow. */
+    protected boolean likes(ItemStack held) {
+        return isTamingFood(held) || isBreedingItem(held);
+    }
+
+    /** Brings down what a player tamed, at the sound of a dragon flute. */
+    public static void call(World world, EntityPlayer p, double range) {
+        for (Object o : world.getEntitiesWithinAABB(Mount.class, p.boundingBox.expand(range, 256, range))) {
+            Mount mount = (Mount) o;
+            if (mount.airborne() && mount.riddenByEntity == null
+                && (mount.owns(p) || mount instanceof EntityAmphithere && mount.isTamed())) mount.land();
+        }
+    }
+
     protected void command(EntityPlayer p) {
         stay(!isSitting());
+        tell(p, isSitting() ? "stay.true" : "stay.false");
     }
 
     private void unpack() {
-        for (int i = 0; i < bags.getSizeInventory(); i++) {
-            ItemStack s = bags.getStackInSlotOnClosing(i);
-            if (s != null) entityDropItem(s, 0);
-        }
-        for (int i = 0; i < gear.length; i++) {
-            if (gear[i] != null) entityDropItem(gear[i], 0);
-            gear[i] = null;
-        }
+        gear.drop(0);
         syncGear();
+    }
+
+    @Override
+    public boolean attackEntityFrom(net.minecraft.util.DamageSource source, float damage) {
+        return (source.getEntity() == null || source.getEntity() != riddenByEntity || rider() == null)
+            && super.attackEntityFrom(source, damage);
     }
 
     @Override
@@ -202,6 +246,39 @@ public abstract class Mount extends Companion {
 
     public void verticalCommand(int direction) {
         if (direction >= -1 && direction <= 1) pending.set(direction + 2);
+    }
+
+    /** From the network thread: bit 2 is a strike. */
+    public void attackCommand(int keys) {
+        if ((keys & 2) != 0) struck = true;
+    }
+
+    /** How far a rider can have it strike, 0 when it doesn't. */
+    protected double riderReach() {
+        return 0;
+    }
+
+    /** What a rider looks at, with the original's generous aim. */
+    final EntityLivingBase faced(EntityPlayer p, double reach) {
+        Vec3 eyes = Vec3.createVectorHelper(p.posX, p.posY + p.getEyeHeight(), p.posZ), look = p.getLookVec();
+        Vec3 end = eyes.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
+        EntityLivingBase nearest = null;
+        double best = Double.MAX_VALUE;
+        for (Object o : worldObj.getEntitiesWithinAABB(
+            EntityLivingBase.class,
+            p.boundingBox.addCoord(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach)
+                .expand(3, 3, 3))) {
+            EntityLivingBase e = (EntityLivingBase) o;
+            if (e == this || e == p || !e.isEntityAlive() || e instanceof Companion pet && pet.owns(p)) continue;
+            AxisAlignedBB box = e.boundingBox.expand(2, 2, 2);
+            if (!box.isVecInside(eyes) && box.calculateIntercept(eyes, end) == null) continue;
+            double d = p.getDistanceSqToEntity(e);
+            if (d < best && canEntityBeSeen(e)) {
+                best = d;
+                nearest = e;
+            }
+        }
+        return nearest;
     }
 
     @Override
@@ -222,6 +299,21 @@ public abstract class Mount extends Companion {
         return seatHeight() + .5 + (worldObj.isRemote ? Wingbeat.lift(this, 1) : 0);
     }
 
+    /** How far ahead of its middle the rider sits. */
+    protected double seatForward() {
+        return 0;
+    }
+
+    @Override
+    public void updateRiderPosition() {
+        if (riddenByEntity == null) return;
+        double yaw = Math.toRadians(renderYawOffset), ahead = seatForward();
+        riddenByEntity.setPosition(
+            posX - Math.sin(yaw) * ahead,
+            posY + getMountedYOffset() + riddenByEntity.getYOffset(),
+            posZ + Math.cos(yaw) * ahead);
+    }
+
     protected EntityPlayer rider() {
         return riddenByEntity instanceof EntityPlayer && saddled() && owns((EntityPlayer) riddenByEntity)
             ? (EntityPlayer) riddenByEntity
@@ -231,6 +323,18 @@ public abstract class Mount extends Companion {
     @Override
     public void onLivingUpdate() {
         if (!worldObj.isRemote) {
+            if (spill != null) {
+                for (ItemStack stack : spill) entityDropItem(stack, 0);
+                spill = null;
+            }
+            if (riddenByEntity instanceof EntityPlayer passenger) Reactions.riding(passenger, airborne());
+            EntityPlayer striker = struck ? rider() : null;
+            struck = false;
+            if (striker != null && riderReach() > 0 && ticksExisted >= nextStrike) {
+                nextStrike = ticksExisted + 15;
+                EntityLivingBase target = faced(striker, riderReach());
+                if (target != null) attackEntityAsMob(target);
+            }
             int input = pending.getAndSet(0);
             if (rider() == null) {
                 verticalTicks = 0;
@@ -242,8 +346,23 @@ public abstract class Mount extends Companion {
         super.onLivingUpdate();
         prevFlight = flight;
         prevSitting = sitting;
-        flight = MathHelper.clamp_float(flight + (airborne() ? .1F : -.1F), 0, 1);
-        sitting = MathHelper.clamp_float(sitting + (isSitting() ? .1F : -.1F), 0, 1);
+        float open = openingSpeed(), fold = foldingSpeed();
+        flight = MathHelper.clamp_float(flight + (wingsOut() ? open : -open), 0, 1);
+        sitting = MathHelper.clamp_float(sitting + (isSitting() && !airborne() ? fold : -fold), 0, 1);
+    }
+
+    protected boolean wingsOut() {
+        return airborne();
+    }
+
+    /** The share of its flying pose it takes up in a tick. */
+    protected float openingSpeed() {
+        return .1F;
+    }
+
+    /** The share of its sitting pose it takes up in a tick. */
+    protected float foldingSpeed() {
+        return .1F;
     }
 
     protected int climb() {
@@ -251,9 +370,14 @@ public abstract class Mount extends Companion {
     }
 
     protected void steer(EntityPlayer p, double speed) {
-        double yaw = Math.toRadians(p.rotationYaw);
         double f = MathHelper.clamp_float(p.moveForward, -1, 1), s = MathHelper.clamp_float(p.moveStrafing, -1, 1) * .6;
         double rise = climb() != 0 ? climb() : -Math.sin(Math.toRadians(p.rotationPitch)) * f;
+        steer(p, f, s, rise * .8, speed, .35);
+    }
+
+    /** Ahead, aside and up as parts of the speed, reached by this much of the difference each tick. */
+    protected final void steer(EntityPlayer p, double f, double s, double rise, double speed, double gain) {
+        double yaw = Math.toRadians(p.rotationYaw);
         double factor = speed / Math.max(1, Math.sqrt(f * f + s * s + rise * rise));
         // Check the stroke at the heading the dragon can actually reach this tick.
         float heading = this instanceof EntityIafDragon && airborne()
@@ -263,9 +387,9 @@ public abstract class Mount extends Companion {
         rotationYaw = rotationYawHead = renderYawOffset = heading;
         glide(
             (s * Math.cos(yaw) - f * Math.sin(yaw)) * factor,
-            rise * factor * .8,
+            rise * factor,
             (f * Math.cos(yaw) + s * Math.sin(yaw)) * factor,
-            .35);
+            gain);
     }
 
     protected double matingReach() {
@@ -299,14 +423,22 @@ public abstract class Mount extends Companion {
     public void writeEntityToNBT(NBTTagCompound n) {
         super.writeEntityToNBT(n);
         NBTTagList list = new NBTTagList();
-        for (int slot = 0; slot < gear.length + bags.getSizeInventory(); slot++) {
-            ItemStack s = slot < 3 ? gear[slot] : bags.getStackInSlot(slot - 3);
+        for (int slot = 0; slot < gear.getSizeInventory(); slot++) {
+            ItemStack s = gear.getStackInSlot(slot);
             if (s != null) {
                 NBTTagCompound t = new NBTTagCompound();
                 t.setInteger("Slot", slot);
                 s.writeToNBT(t);
                 list.appendTag(t);
             }
+        }
+        // Not dropped yet: keep them where the old slots were.
+        if (spill != null) for (int i = 0; i < spill.size(); i++) {
+            NBTTagCompound t = new NBTTagCompound();
+            t.setInteger("Slot", MountGear.SIZE + i);
+            spill.get(i)
+                .writeToNBT(t);
+            list.appendTag(t);
         }
         n.setTag("Pack", list);
     }
@@ -315,14 +447,19 @@ public abstract class Mount extends Companion {
     public void readEntityFromNBT(NBTTagCompound n) {
         super.readEntityFromNBT(n);
         NBTTagList list = n.getTagList("Pack", 10);
+        java.util.List<ItemStack> over = new java.util.ArrayList<>();
+        loading = true;
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound t = list.getCompoundTagAt(i);
             int slot = t.getInteger("Slot");
-            if (slot < 0 || slot >= gear.length + bags.getSizeInventory()) continue;
             ItemStack stack = ItemStack.loadItemStackFromNBT(t);
-            if (slot < 3) gear[slot] = stack;
-            else bags.setInventorySlotContents(slot - 3, stack);
+            if (slot < 0 || stack == null) continue;
+            if (slot < gear.getSizeInventory()) gear.setInventorySlotContents(slot, stack);
+            else over.add(stack);
         }
+        over.removeIf(gear::stow);
+        spill = over.isEmpty() ? null : over;
+        loading = false;
         syncGear();
     }
 }

@@ -16,9 +16,9 @@ import net.minecraft.world.World;
 
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 
-public final class EntityTrollStatue extends EntityLiving implements HitPart.BoundedOwner {
+public final class EntityTrollStatue extends EntityLiving implements HitPart.BoundedOwner, Actor.Host {
 
-    private int cracks;
+    private final Actor actor = Actor.of(this);
 
     public EntityTrollStatue(World w) {
         super(w);
@@ -32,14 +32,25 @@ public final class EntityTrollStatue extends EntityLiving implements HitPart.Bou
     protected void entityInit() {
         super.entityInit();
         dataWatcher.addObject(20, (byte) 0);
+        dataWatcher.addObject(21, (byte) 0);
     }
 
     public int variant() {
         return dataWatcher.getWatchableObjectByte(20);
     }
 
+    /** How far it is mined, up to 9. */
+    public int cracks() {
+        return dataWatcher.getWatchableObjectByte(21);
+    }
+
     public void setVariant(int value) {
         dataWatcher.updateObject(20, (byte) MathHelper.clamp_int(value, 0, 2));
+    }
+
+    @Override
+    public Actor actor() {
+        return actor;
     }
 
     @Override
@@ -80,7 +91,8 @@ public final class EntityTrollStatue extends EntityLiving implements HitPart.Bou
         if (tool == null || !(tool.getItem() instanceof ItemPickaxe || tool.getItem()
             .canHarvestBlock(Blocks.stone, tool))) return false;
         playSound("dig.stone", 1, 1);
-        if (++cracks >= 10 || p.capabilities.isCreativeMode) {
+        dataWatcher.updateObject(21, (byte) (cracks() + 1));
+        if (cracks() >= 10 || p.capabilities.isCreativeMode) {
             if (!p.capabilities.isCreativeMode && worldObj.getGameRules()
                 .getGameRuleBooleanValue("doTileDrops")) {
                 if (EnchantmentHelper.getEnchantmentLevel(Enchantment.silkTouch.effectId, tool) > 0) {
@@ -100,14 +112,14 @@ public final class EntityTrollStatue extends EntityLiving implements HitPart.Bou
     public void writeEntityToNBT(NBTTagCompound n) {
         super.writeEntityToNBT(n);
         n.setInteger("Variant", variant());
-        n.setInteger("Cracks", cracks);
+        n.setInteger("Cracks", cracks());
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound n) {
         super.readEntityFromNBT(n);
         setVariant(n.getInteger("Variant"));
-        cracks = n.getInteger("Cracks");
+        dataWatcher.updateObject(21, (byte) n.getInteger("Cracks"));
     }
 
     private final CreatureParts targets;

@@ -4,19 +4,21 @@ import java.util.EnumSet;
 import java.util.UUID;
 import java.util.function.Function;
 
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EnumCreatureAttribute;
 import net.minecraft.entity.IEntityLivingData;
 import net.minecraft.entity.SharedMonsterAttributes;
-import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.DamageSource;
@@ -37,13 +39,14 @@ import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
-public abstract class EntityDread extends EntityMob implements HitPart.BoundedOwner {
+public abstract class EntityDread extends Fiend {
 
     public enum Kind {
 
-        THRALL("Thrall", 20, .2, 2, 2, 1, .6F, 1.8F),
+        THRALL("Thrall", 20, .2, 2, 2, 8, .6F, 1.8F),
         GHOUL("Ghoul", 30, .35, 5, 4, 3, .6F, 1.8F),
         BEAST("Beast", 30, .45, 4, 1, 2, 1.2F, .9F),
         SCUTTLER("Scuttler", 40, .34, 7, 10, 1, 1.5F, 1.3F),
@@ -54,6 +57,8 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         final int hp, damage, armor, variants;
         final double speed;
         final float width, height;
+        /** How it attacks when not with its hands. */
+        final Clip claws;
 
         Kind(String model, int hp, double speed, int damage, int armor, int variants, float width, float height) {
             this.model = model;
@@ -64,13 +69,16 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
             this.variants = variants;
             this.width = width;
             this.height = height;
+            claws = model.equals("Ghoul") ? Actor.ANIMATION_SLASH
+                : model.equals("Beast") || model.equals("Scuttler") ? Actor.ANIMATION_BITE : null;
         }
     }
 
     private static final NavProfile NAV = NavProfile.MODERN_WALKER;
 
     /** The dread's common goals, with how each kind fights. */
-    static <E extends EntityDread> Behavior<E> behavior(Function<String, ? extends ModernGoal<E>> fight) {
+    static <E extends EntityDread> Behavior<E> behavior(double stroll,
+        Function<String, ? extends ModernGoal<E>> fight) {
         return Nimble.Host.climbs(
             Behavior.<E>builder(
                 Nodes.parallel(
@@ -93,6 +101,12 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
                                 true,
                                 e -> true) {
 
+                                // The crowd in 64 blocks around would be too much to go through.
+                                @Override
+                                protected double getFollowDistance() {
+                                    return Math.min(32, super.getFollowDistance());
+                                }
+
                                 @Override
                                 protected boolean canAttack(EntityLivingBase prey) {
                                     return mob.hunts(prey) && super.canAttack(prey);
@@ -100,11 +114,13 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
                             })
                         .build(),
                     ModernGoals.<E>goalSelector()
+                        .add(0, "rise", RiseGoal::new)
                         .add(1, "float", p -> new FloatGoal<>(p, NAV))
                         .add(2, "fight", fight)
                         .add(4, "follow", FollowLeaderGoal::new)
-                        .add(5, "wander", p -> new RandomStrollGoal<>(p, NAV, .8))
-                        .add(6, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
+                        .add(5, "wander", p -> new RandomStrollGoal<>(p, NAV, stroll))
+                        .add(6, "lookAtPlayer", p -> new LookGoals.LookAtPlayer<>(p, NAV, EntityPlayer.class, 8))
+                        .add(7, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
                         .build(),
                     ModernGoals.controls(mob -> mob.ridingEntity != null))))
             .walk(WalkProfile.NATURAL)
@@ -112,8 +128,40 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
             .build();
     }
 
-    /** Thralls, ghouls, beasts and scuttlers. */
-    public static final Behavior<EntityDread> MELEE = behavior(p -> new MeleeAttackGoal<>(p, NAV, 1, true));
+    /** Thralls, beasts and scuttlers. */
+    public static final Behavior<EntityDread> MELEE = behavior(1, FightGoal::new);
+    public static final Behavior<EntityDread> GHOUL = behavior(.5, FightGoal::new);
+
+    /** Claws and teeth reach four blocks. */
+    private static final class FightGoal extends MeleeAttackGoal<EntityDread> {
+
+        FightGoal(String path) {
+            super(path, NAV, 1, true);
+        }
+
+        @Override
+        protected double getAttackReachSqr(EntityLivingBase target) {
+            return mob.kind.claws == null ? super.getAttackReachSqr(target) : 12.25;
+        }
+    }
+
+    private static final class RiseGoal<E extends EntityDread> extends ModernGoal<E> {
+
+        RiseGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+        }
+
+        @Override
+        public boolean canUse() {
+            return mob.rising();
+        }
+
+        @Override
+        public void start() {
+            navigation().stop();
+        }
+    }
 
     boolean hunts(EntityLivingBase e) {
         return !allied(e) && !(e instanceof EntityTrollStatue) && !(kind == Kind.KNIGHT && e instanceof EntityHorse);
@@ -249,7 +297,7 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
 
     public static final class Knight extends EntityDread {
 
-        public static final Behavior<Knight> BEHAVIOR = behavior(ChargeGoal::new);
+        public static final Behavior<Knight> BEHAVIOR = behavior(1, ChargeGoal::new);
 
         public Knight(World w) {
             super(w, Kind.KNIGHT);
@@ -362,23 +410,23 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         }
     }
 
+    private static final Item[] CHAIN = { Items.chainmail_boots, Items.chainmail_leggings, Items.chainmail_chestplate,
+        Items.chainmail_helmet };
     public final Kind kind;
     UUID leaderId;
     private EntityDreadLich leader;
-    private int attack;
+    private int hostile;
     private EntityLivingBase striking;
-    public int animation;
 
     protected EntityDread(World world, Kind kind) {
         super(world);
         this.kind = kind;
-        targets = CreatureParts.create(this);
         setSize(kind.width, kind.height);
         getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(kind.hp);
         setHealth(kind.hp);
         getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(kind.damage);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(kind.speed);
-        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(kind == Kind.SCUTTLER ? 12 : 64);
     }
 
     static boolean allied(Entity e) {
@@ -408,7 +456,16 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
     }
 
     public int variant() {
-        return dataWatcher.getWatchableObjectByte(20);
+        return dataWatcher.getWatchableObjectByte(20) & 15;
+    }
+
+    /** For a ghoul how wide its mouth is, for a thrall a bit for each piece of armor that looks like dread work. */
+    public int mark() {
+        return dataWatcher.getWatchableObjectByte(20) >> 4 & 15;
+    }
+
+    private void mark(int mark) {
+        dataWatcher.updateObject(20, (byte) (mark << 4 | variant()));
     }
 
     public float size() {
@@ -448,13 +505,8 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
     }
 
     @Override
-    protected boolean isAIEnabled() {
-        return true;
-    }
-
-    @Override
     public EnumCreatureAttribute getCreatureAttribute() {
-        return EnumCreatureAttribute.UNDEAD;
+        return kind == Kind.SCUTTLER ? EnumCreatureAttribute.ARTHROPOD : EnumCreatureAttribute.UNDEAD;
     }
 
     @Override
@@ -466,6 +518,7 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
     public IEntityLivingData onSpawnWithEgg(IEntityLivingData group) {
         IEntityLivingData result = super.onSpawnWithEgg(group);
         dataWatcher.updateObject(20, (byte) rand.nextInt(kind.variants));
+        actor().enter(Actor.ANIMATION_SPAWN);
         switch (kind) {
             case BEAST:
                 resize(.85F + rand.nextFloat() * .5F);
@@ -480,13 +533,16 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
                 if (Content.equipment) setCurrentItemOrArmor(0, new ItemStack(CommonProxy.lichStaff));
                 break;
             case THRALL:
-                int roll = rand.nextInt(20);
-                setCurrentItemOrArmor(
-                    0,
-                    new ItemStack(
-                        roll == 0 ? Items.diamond_sword
-                            : roll < 4 ? Items.iron_sword
-                                : roll < 12 && Content.equipment ? CommonProxy.dreadSword : Items.bone));
+                float luck = rand.nextFloat() / .75F;
+                if (luck < .75F)
+                    setCurrentItemOrArmor(0, new ItemStack(Content.loot(CommonProxy.dreadSword, Items.iron_sword)));
+                int dread = 0;
+                for (int slot = 0; CreatureConfig.thrallArmor && slot < CHAIN.length; slot++) {
+                    if (rand.nextInt(4) == 0) continue;
+                    setCurrentItemOrArmor(slot + 1, new ItemStack(CHAIN[slot]));
+                    if (rand.nextInt(8) != 0) dread |= 1 << slot;
+                }
+                mark(dread);
                 break;
             default:
                 break;
@@ -551,40 +607,78 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         if (victim instanceof EntityPlayerMP player) onKillEntity(player);
     }
 
-    @Override
-    public boolean attackEntityAsMob(Entity target) {
-        if (allied(target) || !(target instanceof EntityLivingBase living)) return false;
-        if (attack > 0) return false;
-        if (kind == Kind.BEAST || kind == Kind.GHOUL || kind == Kind.SCUTTLER) {
-            striking = living;
-            attack = 20;
-            worldObj.setEntityState(this, (byte) 40);
-            return true;
-        }
-        swingItem();
-        return super.attackEntityAsMob(target);
+    /** Still digging itself out of the ground. */
+    final boolean rising() {
+        return actor().getAnimation() == Actor.ANIMATION_SPAWN;
+    }
+
+    public boolean arriving() {
+        return rising() && actor().getAnimationTick() <= 30;
+    }
+
+    private boolean reaches(EntityLivingBase enemy) {
+        return enemy != null && enemy.isEntityAlive() && getDistanceSqToEntity(enemy) < 16 && canEntityBeSeen(enemy);
     }
 
     @Override
-    public void handleHealthUpdate(byte code) {
-        if (code == 40) animation = 20;
-        else super.handleHealthUpdate(code);
+    public boolean attackEntityAsMob(Entity target) {
+        if (allied(target) || !(target instanceof EntityLivingBase living) || rising()) return false;
+        if (kind.claws == null) {
+            swingItem();
+            return super.attackEntityAsMob(target);
+        }
+        if (!actor().offer(kind.claws)) return false;
+        striking = living;
+        return true;
+    }
+
+    @Override
+    public void act(Clip clip, int tick) {
+        if (worldObj.isRemote) {
+            if (clip == Actor.ANIMATION_SPAWN && tick < 30) dig();
+        } else
+            if (clip == kind.claws && (kind == Kind.GHOUL ? tick == 9 || tick == 19 : tick == 6) && reaches(striking))
+                super.attackEntityAsMob(striking);
+    }
+
+    private void dig() {
+        int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(boundingBox.minY) - 1,
+            z = MathHelper.floor_double(posZ);
+        Block ground = worldObj.getBlock(x, y, z);
+        if (ground.getMaterial() == Material.air) return;
+        String name = "blockcrack_" + Block.getIdFromBlock(ground) + "_" + worldObj.getBlockMetadata(x, y, z);
+        for (int i = 0; i < 5; i++) worldObj.spawnParticle(
+            name,
+            posX + (rand.nextFloat() * 2 - 1) * width,
+            boundingBox.minY,
+            posZ + (rand.nextFloat() * 2 - 1) * width,
+            rand.nextGaussian() * .02,
+            rand.nextGaussian() * .02,
+            rand.nextGaussian() * .02);
     }
 
     @Override
     public void onLivingUpdate() {
-        if (animation > 0) animation--;
-        if (!worldObj.isRemote && attack > 0) {
-            int tick = 21 - attack--;
-            boolean hit = kind == Kind.GHOUL ? tick == 9 || tick == 19 : tick == 6;
-            if (hit && striking != null
-                && striking.isEntityAlive()
-                && isEntityAlive()
-                && getDistanceSqToEntity(striking) < Math.max(4, width * width * 4)
-                && canEntityBeSeen(striking)) super.attackEntityAsMob(striking);
-            if (attack == 0) striking = null;
-        }
         super.onLivingUpdate();
+        if (kind == Kind.GHOUL && !worldObj.isRemote) {
+            hostile = getAttackTarget() == null ? 0 : hostile + 1;
+            mark(hostile <= 20 ? 0 : 1 + hostile / 10 % 2);
+        }
+    }
+
+    @Override
+    protected float getSoundPitch() {
+        float pitch = super.getSoundPitch();
+        return kind == Kind.KNIGHT ? pitch * .75F : kind.claws != null ? pitch * .7F : pitch;
+    }
+
+    @Override
+    protected void func_145780_a(int x, int y, int z, Block block) {
+        if (kind == Kind.SCUTTLER) playSound(CommonProxy.ID + ":myrmex.walk", .25F, 1);
+        else playSound(
+            kind == Kind.GHOUL ? "mob.zombie.step" : kind == Kind.BEAST ? "mob.wolf.step" : "mob.skeleton.step",
+            .15F,
+            1);
     }
 
     @Override
@@ -599,27 +693,34 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
 
     @Override
     protected String getHurtSound() {
-        return kind == Kind.BEAST ? "mob.wolf.hurt" : kind == Kind.SCUTTLER ? "mob.spider.say" : "mob.skeleton.hurt";
+        return switch (kind) {
+            case GHOUL -> "mob.zombie.hurt";
+            case BEAST -> "mob.wolf.hurt";
+            case SCUTTLER -> "mob.spider.say";
+            default -> "mob.skeleton.hurt";
+        };
     }
 
     @Override
     protected String getDeathSound() {
-        return kind == Kind.BEAST ? "mob.wolf.death"
-            : kind == Kind.SCUTTLER ? "mob.spider.death" : "mob.skeleton.death";
+        return switch (kind) {
+            case GHOUL -> "mob.zombie.death";
+            case BEAST -> "mob.wolf.death";
+            case SCUTTLER -> "mob.spider.death";
+            default -> "mob.skeleton.death";
+        };
     }
 
     @Override
     protected void dropFewItems(boolean player, int looting) {
-        int count = rand.nextInt(3 + looting);
-        if (count > 0) dropItem(kind == Kind.SCUTTLER ? Items.rotten_flesh : Items.bone, count);
-        if (kind == Kind.SCUTTLER) {
-            if (rand.nextInt(3) == 0) dropItem(Items.spider_eye, 1);
-            return;
+        Item bone = Items.bone, flesh = Items.rotten_flesh, shard = CommonProxy.dreadShard;
+        switch (kind) {
+            case SCUTTLER -> roll(2, looting, flesh, 0, 1, Items.spider_eye, 0, 1);
+            case GHOUL, BEAST -> roll(2, looting, bone, 0, 2, flesh, 0, 2, shard, 0, 2);
+            case KNIGHT -> roll(2, looting, bone, 0, 2, Items.iron_ingot, 0, 1, shard, 0, 2);
+            default -> roll(2, looting, bone, 0, 2, shard, 0, 2);
         }
-        if (kind == Kind.KNIGHT && rand.nextBoolean()) dropItem(Items.iron_ingot, 1);
-        if (kind == Kind.GHOUL || kind == Kind.BEAST) dropItem(Items.rotten_flesh, 1 + rand.nextInt(2));
-        if (kind == Kind.LICH || rand.nextInt(5) == 0) dropItem(CommonProxy.dreadShard, 1 + rand.nextInt(1 + looting));
-        if (kind == Kind.LICH && player && rand.nextInt(3) == 0) dropItem(CommonProxy.dreadKey, 1);
+        if (kind == Kind.LICH && player && rand.nextFloat() < .1F + .05F * looting) dropItem(CommonProxy.dreadKey, 1);
     }
 
     @Override
@@ -628,6 +729,7 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         if (leaderId != null) n.setString("CommanderUUID", leaderId.toString());
         n.setInteger("Variant", variant());
         n.setFloat("DreadScale", size());
+        if (kind == Kind.THRALL) n.setInteger("DreadArmor", mark());
     }
 
     @Override
@@ -643,6 +745,7 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
             }
         }
         dataWatcher.updateObject(20, (byte) MathHelper.clamp_int(n.getInteger("Variant"), 0, kind.variants - 1));
+        if (kind == Kind.THRALL) mark(n.getInteger("DreadArmor"));
         if (n.hasKey("DreadScale")) resize(n.getFloat("DreadScale"));
     }
 
@@ -658,27 +761,14 @@ public abstract class EntityDread extends EntityMob implements HitPart.BoundedOw
         return CreatureLights.color(this);
     }
 
-    private final CreatureParts targets;
-
-    @Override
-    public net.minecraft.util.AxisAlignedBB partBounds() {
-        return targets == null ? null : targets.bounds;
-    }
-
-    @Override
-    public net.minecraft.entity.boss.EntityDragonPart[] getParts() {
-        return targets == null ? null : targets.parts;
-    }
-
     @Override
     public void moveEntity(double dx, double dy, double dz) {
-        TerrainClearance.move(this, targets == null ? null : targets.clearance, dx, dy, dz, super::moveEntity);
+        TerrainClearance.move(this, kind == null ? null : targets().clearance, dx, dy, dz, super::moveEntity);
     }
 
     @Override
     public void onUpdate() {
         super.onUpdate();
         if (this instanceof Scuttler s && s.climbing != null) s.climbing.sync();
-        if (targets != null) targets.place(this);
     }
 }

@@ -10,7 +10,8 @@ final class RoyalFlight {
 
     private final EntityMyrmex royal;
     private EntityMyrmex partner;
-    private int courtship, pursuit;
+    private int courtship, pursuit, nextSearch;
+    private long daylight = -1;
     private double centerX, centerZ;
     private boolean centered, courting;
     int released;
@@ -41,7 +42,10 @@ final class RoyalFlight {
     }
 
     private void findPartner() {
-        if (released < 400 || !away() || royal.ticksExisted % 20 != 0) return;
+        if (released < 400 || !away() || royal.ticksExisted < nextSearch) return;
+        nextSearch = royal.ticksExisted + 20
+            + royal.getRNG()
+                .nextInt(10);
         double closest = 10000;
         for (Object candidate : royal.worldObj
             .getEntitiesWithinAABB(EntityMyrmex.Royal.class, royal.boundingBox.expand(100, 32, 100))) {
@@ -65,9 +69,10 @@ final class RoyalFlight {
         }
     }
 
-    /** Whether it would fly but for the roof over it. */
-    boolean grounded() {
-        return available() && !royal.flying() && !royal.sky();
+    /** It basks for a while before it first takes off. */
+    boolean mayFly() {
+        return royal.flying() || daylight >= 0 && royal.worldObj.getTotalWorldTime() - daylight > 300 && available()
+            || royal.getAttackTarget() != null && royal.getAttackTarget().posY > royal.posY + 2;
     }
 
     boolean courting() {
@@ -85,6 +90,8 @@ final class RoyalFlight {
     }
 
     private boolean court() {
+        if (!royal.sky()) daylight = -1;
+        else if (daylight < 0) daylight = royal.worldObj.getTotalWorldTime();
         if (!available()) {
             separate();
             return false;
@@ -94,7 +101,7 @@ final class RoyalFlight {
             separate();
             return false;
         }
-        released = Math.min(400, released + 1);
+        if (royal.flying()) released = Math.min(400, released + 1);
         if (partner == null) findPartner();
         if (partner == null) return false;
         if (!partner.flight.available() || world.getEntityByID(partner.getEntityId()) != partner
@@ -107,8 +114,6 @@ final class RoyalFlight {
             courtship = 0;
             return false;
         }
-        royal.motionX *= .65;
-        royal.motionZ *= .65;
         if (royal.onFloor() && partner.onFloor() && royal.getEntityId() < partner.getEntityId()) {
             if (++courtship % 20 == 0) world.setEntityState(royal, (byte) 77);
             if (courtship > 100) {

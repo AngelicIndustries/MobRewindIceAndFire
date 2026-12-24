@@ -3,11 +3,13 @@ package industries.angelic.mobrewindiceandfire.client;
 import net.minecraft.client.renderer.entity.RenderLiving;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 
 import cpw.mods.fml.client.registry.RenderingRegistry;
+import industries.angelic.mobrewindiceandfire.DragonConfig;
 import industries.angelic.mobrewindiceandfire.entity.EntityDragonRemains;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
@@ -19,6 +21,7 @@ public final class DragonRenderer extends EyeRenderer {
     private final String path;
 
     public static void register() {
+        RiderLayer.register();
         RenderingRegistry.registerEntityRenderingHandler(EntityDragonRemains.class, new RemainsRenderer());
         RenderingRegistry
             .registerEntityRenderingHandler(EntityIafDragon.FireDragon.class, new DragonRenderer(Element.FIRE));
@@ -58,6 +61,23 @@ public final class DragonRenderer extends EyeRenderer {
         if (dragon.ridingEntity != null && dragon.ridingEntity == mc.renderViewEntity
             && mc.gameSettings.thirdPersonView == 0) return;
         super.doRender(dragon, x, y, z, yaw, partial);
+        EntityIafDragon d = (EntityIafDragon) dragon;
+        if (d.element == Element.LIGHTNING && d.streaming() && DragonConfig.breathEffects) BreathBolt.draw(d, x, y, z);
+        net.minecraft.entity.player.EntityPlayer rider = RiderLayer.seated(d);
+        if (rider != null && RiderLayer.named(rider)) func_147906_a(
+            rider,
+            rider.func_145748_c_()
+                .getFormattedText(),
+            x + rider.posX - dragon.posX,
+            y + dragon.getMountedYOffset(),
+            z + rider.posZ - dragon.posZ,
+            64);
+    }
+
+    @Override
+    protected void renderEquippedItems(EntityLivingBase mob, float partial) {
+        super.renderEquippedItems(mob, partial);
+        RiderLayer.draw((EntityIafDragon) mob, (TabulaPoses) mainModel, partial);
     }
 
     private String skin(EntityIafDragon d) {
@@ -73,7 +93,7 @@ public final class DragonRenderer extends EyeRenderer {
     @Override
     protected int shouldRenderPass(EntityLivingBase e, int pass, float partial) {
         EntityIafDragon d = (EntityIafDragon) e;
-        if (pass == 0 && d.male() && d.stage() >= 3) {
+        if (pass == 0 && d.male()) {
             bindTexture(CreatureRenderer.texture(path + "male_" + d.element.colors[d.variant()]));
             return 1;
         }
@@ -89,6 +109,7 @@ public final class DragonRenderer extends EyeRenderer {
         float size = ((EntityIafDragon) e).renderScale();
         shadowSize = size;
         GL11.glTranslatef(0, -Wingbeat.lift(e, partial), 0);
+        GL11.glRotatef(((EntityIafDragon) e).lean(partial), 1, 0, 0);
         GL11.glScalef(size, size, size);
     }
 
@@ -100,7 +121,18 @@ public final class DragonRenderer extends EyeRenderer {
     private static final class Egg extends RenderLiving {
 
         Egg() {
-            super(new CitadelRig("DragonEgg", 4), .25F);
+            super(new CitadelRig("DragonEgg", 4) {
+
+                @Override
+                public void setupAnim(EntityLivingBase mob, float step, float amount, float age, float yaw,
+                    float pitch) {
+                    var shell = part("Egg1");
+                    shell.rotateAngleX = shell.rotateAngleZ = 0;
+                    if (!((EntityIafDragonEgg) mob).warm()) return;
+                    shell.rotateAngleX = -.3F * MathHelper.cos(age * .3F + 1);
+                    shell.rotateAngleZ = .3F * MathHelper.cos(age * .3F);
+                }
+            }, .25F);
         }
 
         @Override

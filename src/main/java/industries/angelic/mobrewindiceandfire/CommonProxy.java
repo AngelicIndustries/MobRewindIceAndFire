@@ -60,6 +60,19 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
     public static Item dust, wings, fin, talon, egg, scales, skull;
     public static final Item[] GRYPH_ARMOR = new Item[3];
 
+    /** Particles that only the client knows how to draw. */
+    public enum Effect {
+        FROST,
+        BLOOD,
+        BUBBLE,
+        JUMPSCARE
+    }
+
+    public void effect(Effect kind, net.minecraft.entity.Entity source, double x, double y, double z) {}
+
+    /** The dust a pixie of this color sheds. */
+    public void sparkle(net.minecraft.world.World w, int color, double x, double y, double z) {}
+
     public void preInit() {
         MobLocomotion.protectPackage("industries.angelic.mobrewindiceandfire.entity");
         register(Content.pixies, 0, "pixie", EntityPixie.class, EntityPixie::new, 0xff8ed1, 0x70e4ff);
@@ -120,12 +133,12 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             1,
             true);
         amphithereFeather = item("amphithere_feather", new Item());
-        amphithereSkull = item("amphithere_skull", new Item());
+        amphithereSkull = item("amphithere_skull", new SkullItem("amphithere"));
         cockatriceEye = item("cockatrice_eye", new Item());
-        cockatriceSkull = item("cockatrice_skull", new Item());
+        cockatriceSkull = item("cockatrice_skull", new SkullItem("cockatrice"));
         witherbone = item("witherbone", new Item());
         birdFeather = item("stymphalian_bird_feather", new Item());
-        birdSkull = item("stymphalian_skull", new Item());
+        birdSkull = item("stymphalian_skull", new SkullItem("stymphalian"));
         rottenEgg = item("rotten_egg", new RottenEgg());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(rottenEgg);
         register(Content.ghosts, 8, "ghost", EntityGhost.class, EntityGhost::new, 0x91b9bb, 0xf2f1fa);
@@ -136,7 +149,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         ghostIngot = item("ghost_ingot", new Item());
         manuscript = item("manuscript", new Item());
         trollTusk = item("troll_tusk", new Item());
-        trollSkull = item("troll_skull", new Item());
+        trollSkull = item("troll_skull", new SkullItem("troll"));
         statue = item("stone_statue", new StatueItem());
         for (int i = 0; i < trollLeather.length; i++)
             trollLeather[i] = item("troll_leather_" + EntityTroll.TYPES[i], new Item());
@@ -145,6 +158,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
                 .setTextureName(ID + ":troll_tusk");
         }
         industries.angelic.mobrewindiceandfire.block.GraveyardSoil.register();
+        industries.angelic.mobrewindiceandfire.block.GhostChest.register();
         register(
             Content.dread,
             11,
@@ -184,12 +198,12 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         dreadShard = item("dread_shard", new Item());
         dreadKey = item("dread_key", new Item());
         industries.angelic.mobrewindiceandfire.block.Mausoleum.register();
-        dreadSword = item("dread_sword", new net.minecraft.item.ItemSword(Item.ToolMaterial.IRON).setMaxDamage(100));
+        industries.angelic.mobrewindiceandfire.block.DreadStone.register();
+        dreadSword = item("dread_sword", new GearTools.Sword(Gear.dread("DREAD", 100, 1, 0), 4, WeaponPerk.NONE));
         knightSword = item(
             "dread_knight_sword",
-            new net.minecraft.item.ItemSword(Item.ToolMaterial.EMERALD).setMaxDamage(1200));
+            new GearTools.Sword(Gear.dread("DREAD_KNIGHT", 1200, 13, 10), 16, WeaponPerk.NONE));
         lichStaff = item("lich_staff", new LichStaff());
-        GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.HydraLair(), 17);
         HitPart.registerBounds();
         // One short-range scan for the smaller bodies, including parts across a chunk boundary.
         industries.angelic.behavioral.entity.body.MultipartRegistry.register(
@@ -204,7 +218,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             .registerModEntity(EntityHydraBreath.class, "hydra_breath", 20, MobRewindIceAndFire.instance, 80, 1, true);
         hydraHeart = item("hydra_heart", new HydraHeart());
         hydraFang = item("hydra_fang", new Item());
-        hydraSkull = item("hydra_skull", new Item());
+        hydraSkull = item("hydra_skull", new SkullItem("hydra"));
         register(
             Content.serpents,
             21,
@@ -225,7 +239,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             .register(EntitySeaSerpent.class, 36, s -> java.util.Arrays.asList(s.getParts()));
         GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.OceanEncounter(), 18);
         serpentTooth = item("sea_serpent_tooth", new Item());
-        serpentSkull = item("seaserpent_skull", new Item());
+        serpentSkull = item("seaserpent_skull", new SkullItem("seaserpent"));
         for (int i = 0; i < serpentScales.length; i++)
             serpentScales[i] = item("sea_serpent_scales_" + EntitySeaSerpent.COLORS[i], new Item());
         MyrmexItems.register();
@@ -290,13 +304,20 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             true);
         industries.angelic.behavioral.entity.body.MultipartRegistry
             .register(EntityDragonRemains.class, 48, d -> java.util.Arrays.asList(d.getParts()));
+        Materials.register();
+        industries.angelic.mobrewindiceandfire.block.CoinPile.register();
+        industries.angelic.mobrewindiceandfire.block.Lily.register();
+        industries.angelic.mobrewindiceandfire.block.Podium.register();
+        GameRegistry.registerWorldGenerator(new industries.angelic.mobrewindiceandfire.block.MaterialVeins(), 15);
         DragonItems.register();
         industries.angelic.mobrewindiceandfire.block.FrozenEgg.register();
         Dragonsteel.register();
+        industries.angelic.mobrewindiceandfire.block.Trophies.register();
         Dragonsteel.registerBarding();
         CreatureArmor.register();
         Blindfold.register();
         cpw.mods.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(MobRewindIceAndFire.instance, this);
+        industries.angelic.mobrewindiceandfire.block.DragonBlocks.register();
         industries.angelic.mobrewindiceandfire.block.DragonNest.register();
         EntityRegistry
             .registerModEntity(EntityIafDragonEgg.class, "dragon_egg", 30, MobRewindIceAndFire.instance, 80, 2, true);
@@ -326,10 +347,18 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             EntityIafDragon.LightningDragon::new,
             0x574682,
             0x71d6e8);
+        EntityRegistry.registerModEntity(
+            industries.angelic.mobrewindiceandfire.entity.EntityDragonCharge.class,
+            "dragon_charge",
+            40,
+            MobRewindIceAndFire.instance,
+            160,
+            3,
+            true);
         Replacements.own(ID + ".troll", EntityTroll.class, EntityTroll.BEHAVIOR);
         Replacements.own(ID + ".hydra", EntityHydra.class, EntityHydra.BEHAVIOR);
         Replacements.own(ID + ".dread_thrall", EntityDread.Thrall.class, EntityDread.MELEE);
-        Replacements.own(ID + ".dread_ghoul", EntityDread.Ghoul.class, EntityDread.MELEE);
+        Replacements.own(ID + ".dread_ghoul", EntityDread.Ghoul.class, EntityDread.GHOUL);
         Replacements.own(ID + ".dread_beast", EntityDread.Beast.class, EntityDread.MELEE);
         Replacements.own(ID + ".dread_scuttler", EntityDread.Scuttler.class, EntityDread.MELEE);
         Replacements.own(ID + ".dread_knight", EntityDread.Knight.class, EntityDread.Knight.BEHAVIOR);
@@ -337,13 +366,13 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         Replacements.own(ID + ".dread_horse", EntityDreadHorse.class, EntityDreadHorse.BEHAVIOR);
         Replacements.own(ID + ".myrmex", EntityMyrmex.class, EntityMyrmex.BEHAVIOR);
         Replacements.own(ID + ".sea_serpent", EntitySeaSerpent.class, EntitySeaSerpent.BEHAVIOR);
-        dust = item("pixie_dust", new Item());
+        dust = item("pixie_dust", new GearItems.PixieDust());
         wings = item("pixie_wings", new Item());
         fin = item("hippocampus_fin", new Item());
         talon = item("hippogryph_talon", new Item());
         egg = item("hippogryph_egg", new GryphEgg());
         scales = item("shiny_scales", new Item());
-        skull = item("hippogryph_skull", new Item());
+        skull = item("hippogryph_skull", new SkullItem("hippogryph"));
         String[] metals = { "iron", "gold", "diamond" };
         Item[] horse = { Items.iron_horse_armor, Items.golden_horse_armor, Items.diamond_horse_armor };
         for (int i = 0; i < metals.length; i++) {
@@ -353,9 +382,10 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         }
         PixieHomes.register();
         RideKeys.register();
+        Materials.registerChains();
         Content.allow(Content.amphitheres, amphithereFeather, amphithereSkull);
         Content.allow(Content.cockatrices, cockatriceEye, cockatriceSkull, rottenEgg);
-        Content.allow(Content.cockatrices || Content.dread || Content.myrmex || Content.dragonsteel, witherbone);
+        Content.allow(Content.enabled, witherbone);
         Content.allow(Content.birds, birdFeather, birdSkull);
         Content.allow(Content.ghosts, ectoplasm, ghostIngot);
         Content.allow(Content.ghosts || Content.dread || Content.hydras || Content.dragons, manuscript);
@@ -370,7 +400,8 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         Content.allow(Content.pixies, dust, wings);
         Content.allow(Content.hippocampi, fin, scales);
         Content.allow(Content.hippogryphs, talon, egg, skull);
-        Content.install();
+        Gear.register();
+        Creatures.register();
         DisabledMobs.include(Content.cockatrices, EntityCockatriceEgg.class);
         DisabledMobs.include(Content.birds, EntityStymphalianFeather.class);
         DisabledMobs.include(Content.trolls, EntityTrollStatue.class);
@@ -378,6 +409,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         DisabledMobs.include(Content.hydras, EntityHydraBreath.class);
         DisabledMobs.include(Content.serpents, EntitySerpentBubble.class);
         DisabledMobs.include(Content.myrmex, EntityMyrmexEgg.class);
+        DisabledMobs.include(Content.dragons, industries.angelic.mobrewindiceandfire.entity.EntityDragonCharge.class);
         DisabledMobs.install();
     }
 
@@ -400,12 +432,22 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             shell,
             spots,
             factory,
-            () -> available && DepEnsurerAPI.isPresent(ID, "dragons"));
+            () -> available && Content.active((Item) Item.itemRegistry.getObject(ID + ":spawn_egg_" + name))
+                && DepEnsurerAPI.isPresent(ID, "dragons"));
         egg.setUnlocalizedName(ID + ".spawn_egg_" + name);
         GameRegistry.registerItem(egg, "spawn_egg_" + name);
         Content.allow(available, egg);
         egg.registerDispenserBehavior();
     }
+
+    /** On the client, tells how long an entity stays frozen, or that it no longer is. */
+    public void frozen(int id, int ticks) {}
+
+    /** On the client, a mote of breath on its way from here to where the dragon aims, or adrift without a dragon. */
+    public void breath(EntityIafDragon dragon, EntityIafDragon.Element element, double x, double y, double z) {}
+
+    /** On the client, bits of the ground block at this height, thrown up from its top. */
+    public void dust(net.minecraft.world.World w, double x, int y, double z, int count) {}
 
     private static void brains() {
         Replacements.own(ID + ".stymphalian_bird", EntityStymphalianBird.class, EntityStymphalianBird.BEHAVIOR);
@@ -420,8 +462,15 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         Replacements.own(ID + ".lightning_dragon", EntityIafDragon.LightningDragon.class, EntityIafDragon.BEHAVIOR);
     }
 
+    /** A small blue flame. */
+    public void dreadFlame(net.minecraft.world.World w, double x, double y, double z) {}
+
     public void init() {
+        industries.angelic.mobrewindiceandfire.world.Loot.register();
         brains();
+        Reactions.install();
+        industries.angelic.mobrewindiceandfire.entity.Scribe.register();
+        Frozen.install();
         if (!Content.naturalSpawns) return;
         for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
             if (biome == null) continue;
@@ -439,26 +488,13 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
             if (Content.amphitheres && Config.amphithereWeight > 0
                 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.JUNGLE))
                 EntityRegistry
-                    .addSpawn(EntityAmphithere.class, Config.amphithereWeight, 1, 2, EnumCreatureType.creature, biome);
+                    .addSpawn(EntityAmphithere.class, Config.amphithereWeight, 1, 3, EnumCreatureType.creature, biome);
             if (Content.cockatrices && Config.cockatriceWeight > 0
                 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SAVANNA))
                 EntityRegistry
                     .addSpawn(EntityCockatrice.class, Config.cockatriceWeight, 1, 2, EnumCreatureType.creature, biome);
-            if (Content.birds && Config.stymphalianBirdWeight > 0 && Habitat.swamp(biome)) EntityRegistry.addSpawn(
-                EntityStymphalianBird.class,
-                Config.stymphalianBirdWeight,
-                3,
-                6,
-                EnumCreatureType.monster,
-                biome);
-            if (Content.hippocampi && Config.oceanWeight > 0
-                && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.OCEAN))
-                EntityRegistry
-                    .addSpawn(EntityHippocampus.class, Config.oceanWeight, 1, 3, EnumCreatureType.waterCreature, biome);
-            if (Content.hippogryphs && Config.mountainWeight > 0
-                && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.MOUNTAIN))
-                EntityRegistry
-                    .addSpawn(EntityHippogryph.class, Config.mountainWeight, 1, 2, EnumCreatureType.creature, biome);
+            if (Content.hippogryphs && Config.mountainWeight > 0 && Habitat.hills(biome)) EntityRegistry
+                .addSpawn(EntityHippogryph.class, Config.mountainWeight, 1, 2, EnumCreatureType.creature, biome);
         }
     }
 
@@ -471,6 +507,10 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
     @Override
     public Object getServerGuiElement(int id, net.minecraft.entity.player.EntityPlayer p, net.minecraft.world.World w,
         int x, int y, int z) {
+        if (id == industries.angelic.mobrewindiceandfire.block.Podium.GUI
+            && w.getTileEntity(x, y, z) instanceof industries.angelic.mobrewindiceandfire.block.Podium.Stand stand)
+            return new industries.angelic.mobrewindiceandfire.block.Podium.Menu(p.inventory, stand);
+        if (id == MountContainer.GUI) return MountContainer.of(p, w, x);
         return id == 0
             && w.getTileEntity(x, y, z) instanceof industries.angelic.mobrewindiceandfire.block.DragonForge.Core tile
                 ? new industries.angelic.mobrewindiceandfire.block.ForgeContainer(p, tile)

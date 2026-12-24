@@ -19,16 +19,18 @@ An unofficial backport of selected Ice and Fire creatures to Forge 1.7.10.
 * Desert and jungle Myrmex hives, reputation and trading.
 * Fire, Ice and Lightning Dragons, dens, roosts and mounted flight.
 * Dragonforges, Dragonsteel equipment, dragon armor and Summoning Crystals.
-* Dragon Scale, Tide Guardian and Troll Leather armor.
+* Dragon Scale, Tide Guardian, Troll Leather and Myrmex Chitin armor.
+* Dragonbone weapons, special arrows and legendary weapons.
+* Silver, copper, sapphires, coin piles, podiums, chains and Scribe villagers.
 
 See the [wiki](wiki/Home.md) for controls, food and world generation.
-[Content switches](wiki/Home.md#content-switches) let you disable mob families, structures, equipment and integrations.
+[Content switches](wiki/Home.md#content-switches) let you disable any mob, structure, item or feature.
 
 ## Dependencies
 
 Install these on both the client and server.
 
-* [Behavioral 2ea3377-snapshot](https://github.com/AngelicIndustries/Behavioral/releases/tag/2ea3377-snapshot)
+* [Behavioral a26d6e9-snapshot](https://github.com/AngelicIndustries/Behavioral/releases/tag/a26d6e9-snapshot)
 * [Salamander c897c64-snapshot](https://github.com/AngelicIndustries/Salamander/releases/tag/c897c64-snapshot)
 * [Dep Ensurer 0.0.1](https://github.com/AngelicIndustries/DepEnsurer/releases/tag/0.0.1)
 * [AngelLib 1.0.4](https://github.com/AngelicIndustries/AngelLib/releases/tag/1.0.4)

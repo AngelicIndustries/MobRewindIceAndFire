@@ -56,9 +56,10 @@ public final class HydraRenderer extends EyeRenderer {
             EntityHydra h = (EntityHydra) entity;
             for (int i = 0; i < h.heads(); i++) {
                 head.resetToDefaultPose();
-                head.part("Neck2").showModel = i != h.stump();
+                head.part("Neck2").showModel = i != h.stump() && h.isEntityAlive();
                 float bite = h.bite(i, age - h.ticksExisted);
                 float spit = h.spitting(i) ? 1 : 0;
+                float call = h.speech(i, age - h.ticksExisted);
                 float phase = age * .075F + i * 2.1F;
                 head.part("Neck1").rotateAngleX += .13F * bite + .035F * MathHelper.sin(phase);
                 head.part("Neck2").rotateAngleX += .22F * bite - .1F * spit;
@@ -66,7 +67,9 @@ public final class HydraRenderer extends EyeRenderer {
                 head.part("Neck4").rotateAngleX -= .18F * bite;
                 head.part("Head1").rotateAngleY += MathHelper.clamp_float(yaw, -40, 40) * .012F - h.spread(i) * .013F;
                 head.part("Head1").rotateAngleX += pitch * .012F - .14F * bite - .11F * spit;
-                head.part("LowerJaw1").rotateAngleX += bite * .7F + spit * .55F + .05F * (1 + MathHelper.cos(phase));
+                head.part("LowerJaw1").rotateAngleX += call * .436F + bite * .7F
+                    + spit * .55F
+                    + .05F * (1 + MathHelper.cos(phase));
                 GL11.glPushMatrix();
                 try {
                     GL11.glTranslatef(h.offset(i) * .15F, 19.1F * scale, -9.7F * scale);

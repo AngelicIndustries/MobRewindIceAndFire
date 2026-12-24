@@ -22,7 +22,7 @@ public final class EquipmentModel extends ModelBiped {
         int style = switch (kind) {
             case DRAGON -> SCALES + element.ordinal();
             case TIDE -> TIDE;
-            case TROLL -> TROLL;
+            case TROLL, CHITIN -> TROLL;
         };
         return armor(style, slot, wearer);
     }

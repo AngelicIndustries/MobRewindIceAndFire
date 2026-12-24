@@ -13,23 +13,18 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.DamageSource;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
-import net.minecraft.world.biome.BiomeGenBase;
-import net.minecraft.world.chunk.IChunkProvider;
-import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 
-import cpw.mods.fml.common.IWorldGenerator;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Content;
-import industries.angelic.mobrewindiceandfire.Habitat;
 import industries.angelic.mobrewindiceandfire.entity.EntityGhost;
 
-public final class GraveyardSoil extends Block implements IWorldGenerator {
+public final class GraveyardSoil extends Block {
 
     public GraveyardSoil() {
         super(Material.ground);
@@ -45,10 +40,16 @@ public final class GraveyardSoil extends Block implements IWorldGenerator {
     public static void register() {
         GraveyardSoil soil = new GraveyardSoil();
         GameRegistry.registerBlock(soil, "graveyard_soil");
-        GameRegistry.registerWorldGenerator(soil, 16);
         MinecraftForge.EVENT_BUS.register(soil);
-        if (Content.allowBlock(Content.ghosts, soil) && Content.recipes) GameRegistry
-            .addRecipe(new ItemStack(soil), " E ", "EDE", " E ", 'D', Blocks.dirt, 'E', CommonProxy.ectoplasm);
+        if (Content.allowBlock(Content.ghosts, soil) && Content.recipes) GameRegistry.addRecipe(
+            new ItemStack(soil),
+            " E ",
+            "EDE",
+            " E ",
+            'D',
+            new ItemStack(Blocks.dirt, 1, 1),
+            'E',
+            CommonProxy.ectoplasm);
     }
 
     @Override
@@ -89,40 +90,5 @@ public final class GraveyardSoil extends Block implements IWorldGenerator {
         ghost.copyLocationAndAnglesFrom(player);
         ghost.onSpawnWithEgg(null);
         player.worldObj.spawnEntityInWorld(ghost);
-    }
-
-    @Override
-    public void generate(Random rng, int cx, int cz, World w, IChunkProvider gen, IChunkProvider provider) {
-        if (!(Content.structures && Content.ghosts)) return;
-        if (Config.graveyardChance == 0 || w.provider.dimensionId != 0
-            || !w.getWorldInfo()
-                .isMapFeaturesEnabled()
-            || rng.nextInt(Config.graveyardChance) != 0) return;
-        int x = cx * 16 + 8, z = cz * 16 + 8;
-        int y = w.getTopSolidOrLiquidBlock(x, z);
-        BiomeGenBase biome = Habitat.surface(w, x, y, z);
-        if (!BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.PLAINS)
-            && !BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.FOREST)) return;
-        if (y < 2 || y + 1 >= Habitat.ceiling(w)) return;
-        for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) {
-            if (!Habitat.turf(w.getBlock(x + i, y - 1, z + j))
-                || !w.isAirBlock(x + i, y, z + j) && w.getBlock(x + i, y, z + j) != Blocks.tallgrass
-                || !w.isAirBlock(x + i, y + 1, z + j)) return;
-        }
-        for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) {
-            int a = x + i, b = z + j;
-            if (Math.abs(i) == 4 || Math.abs(j) == 4) {
-                if (j == 4 && i == 0) continue;
-                boolean corner = Math.abs(i) == 4 && Math.abs(j) == 4;
-                w.setBlock(a, y, b, corner ? Blocks.stonebrick : Blocks.iron_bars, corner ? 1 : 0, 2);
-                if (corner) w.setBlock(a, y + 1, b, Blocks.stone_slab, 5, 2);
-            } else if (i % 3 == 0 && j % 3 == 0 && j <= 0) {
-                w.setBlock(a, y, b, Blocks.stonebrick, rng.nextInt(3), 2);
-                w.setBlock(a, y + 1, b, Blocks.stone_slab, 5, 2);
-                w.setBlock(a, y - 1, b + 1, this, 0, 2);
-                w.setBlock(a, y, b + 1, Blocks.air, 0, 2);
-                w.setBlock(a, y - 1, b + 2, Blocks.dirt, 0, 2);
-            }
-        }
     }
 }

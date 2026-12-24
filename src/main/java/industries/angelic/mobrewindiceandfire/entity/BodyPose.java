@@ -53,8 +53,12 @@ public final class BodyPose {
     private final JointFrame root = new JointFrame();
     private final Bone[] targets;
     final Bone[] neckChain, tailChain;
+    /** All bones, those that carry a hit part or meet terrain, and whichever of the two is being posed. */
+    private final Bone[] all, rig;
+    private Bone[] live;
     private final float[][] base;
-    private final float[][][] swim, bite, roar, dead, jump, walk, fly, sit, sleep, breath, shoulder;
+    private final float[][][] swim, bite, roar, dead, jump, walk, fly, sit, sleep, breath, shoulder, charge, tackle,
+        hover, grab, tail, wings, epic;
 
     public static BodyPose of(String type) {
         return MODELS.get()
@@ -75,6 +79,15 @@ public final class BodyPose {
         for (int i = 0; i < names.length; i++) targets[i] = bone(names[i]);
         neckChain = serpent ? null : chain("Neck1", "Neck2", "Neck3", "Head", "HeadFront", "Jaw");
         tailChain = serpent ? null : chain("Tail1", "Tail2", "Tail3", "Tail4", "Tail5", "Club");
+        java.util.Set<Bone> carrying = new java.util.HashSet<>();
+        for (Bone[] some : serpent ? new Bone[][] { targets } : new Bone[][] { targets, neckChain, tailChain })
+            for (Bone b : some) for (Bone up = b; up != null; up = up.parent) carrying.add(up);
+        all = live = bones.values()
+            .toArray(new Bone[0]);
+        rig = bones.values()
+            .stream()
+            .filter(carrying::contains)
+            .toArray(Bone[]::new);
         base = frame(model);
         bite = poses("bite1", "bite2", "bite3");
         roar = poses("roar1", "roar2", "roar3");
@@ -82,7 +95,7 @@ public final class BodyPose {
         if (serpent) {
             swim = poses("swim1", "swim3", "swim4", "swim6");
             jump = poses("jumping1", "jumping2");
-            walk = fly = sit = sleep = breath = shoulder = null;
+            walk = fly = sit = sleep = breath = shoulder = charge = tackle = hover = grab = tail = wings = epic = null;
         } else {
             swim = type.equals("icedragon") ? poses("swim1", "swim2", "swim3", "swim4") : null;
             jump = null;
@@ -91,6 +104,20 @@ public final class BodyPose {
             sit = poses("sitting");
             sleep = poses("sleeping");
             breath = poses("attack_stream_breath");
+            charge = poses("attack_blast_charge1", "attack_blast_charge2", "attack_blast_charge3");
+            tackle = poses("attack_tackle");
+            hover = poses("hovering");
+            grab = poses("grab1", "grab2", "grab_shake1", "grab_shake2", "grab_shake3");
+            tail = poses("tail1", "tail2", "tail3");
+            wings = poses(
+                "wing_blast1",
+                "wing_blast2",
+                "wing_blast3",
+                "wing_blast4",
+                "wing_blast5",
+                "wing_blast6",
+                "wing_blast7");
+            epic = poses("epic_roar1", "epic_roar2", "epic_roar3", "epic_roar2", "epic_roar3");
             shoulder = poses("sitting_shoulder");
         }
     }
@@ -163,7 +190,7 @@ public final class BodyPose {
         private final Bone parent;
         private final JointFrame frame = new JointFrame();
         private final int index;
-        private final boolean neck;
+        private final boolean neck, tail;
         private final int wing;
         private final double[] origin;
         private final int[] size;
@@ -193,6 +220,8 @@ public final class BodyPose {
                         .equals("armR1") ? 1 : parent == null ? -1 : parent.wing;
             neck = c.getName()
                 .equals("Neck1") || parent != null && parent.neck;
+            tail = c.getName()
+                .startsWith("Tail") || parent != null && parent.tail;
             this.index = index;
             origin = c.getOffset();
             size = c.getDimensions();
@@ -208,7 +237,7 @@ public final class BodyPose {
         int frame = (int) phase;
         float partial = phase - frame;
         float[][] a = poses[frame % poses.length], b = poses[(frame + 1) % poses.length];
-        for (Bone bone : bones.values()) {
+        for (Bone bone : live) {
             float[] v = bone.pose, from = a[bone.index], to = b[bone.index];
             if (from == null || to == null) continue;
             // Attack files are full grounded poses. Keep the flying body and animate the neck subtree.
@@ -225,16 +254,18 @@ public final class BodyPose {
     }
 
     public void animate(Entity mob, float stride, float amount, float age, float yaw, float pitch) {
+        live = all;
         animate(mob, stride, amount, age, yaw, pitch, false);
     }
 
     void unbent(EntityIafDragon d, float head, float pitch) {
+        live = rig;
         reset();
         dragon(d, d.limbSwing, d.limbSwingAmount, d.ticksExisted + 1, head, pitch);
     }
 
     private void reset() {
-        for (Bone b : bones.values()) System.arraycopy(base[b.index], 0, b.pose, 0, 6);
+        for (Bone b : live) System.arraycopy(base[b.index], 0, b.pose, 0, 6);
     }
 
     private void animate(Entity mob, float stride, float amount, float age, float yaw, float pitch, boolean resolve) {
@@ -254,6 +285,7 @@ public final class BodyPose {
         action(bite, s.biteTicks(), 15, partial, 6, 0);
         action(roar, s.roarTicks(), 40, partial, 6, 0);
         if (s.breathing()) bone("Jaw").pose[3] += .45F;
+        bone("Jaw").pose[3] += .4363F * s.speech(partial);
         blend(dead, 0, Math.min(1, s.deathTime * .1F));
         float[] body = bone("BodyUpper").pose;
         body[1] += 9;
@@ -286,9 +318,13 @@ public final class BodyPose {
             }
         }
         blend(sit, 0, sitting);
-        action(bite, dragon.bite, 15, partial, 5, air);
-        action(roar, dragon.roarTicks(), 40, partial, 5, air);
-        if (dragon.breathing()) blend(breath, 0, 1, air);
+        if (dragon.hovering()) hover(air);
+        float dive = dragon.tackle(partial);
+        if (dive > 0) blendBody(tackle, air * dive);
+        act(dragon.combat, partial, air);
+        float mouth = dragon.combat.gape(partial);
+        blend(charge, 2, Math.min(1, mouth * 2), air);
+        blend(breath, 0, MathHelper.clamp_float(mouth * 2 - 1, 0, 1), air);
         blend(sleep, 0, rest);
         tuck(dragon, partial, air);
         if (dragon.ridingEntity instanceof net.minecraft.entity.player.EntityPlayer) blend(shoulder, 0, 1);
@@ -302,6 +338,60 @@ public final class BodyPose {
         bone("Tail1").pose[4] += .05F * MathHelper.sin(age * .057F) * (1 - rest);
     }
 
+    // The wings and tail keep beating while the rest of it hangs in the air.
+    private void hover(float strength) {
+        for (Bone b : live) if (b.wing < 0 && !b.tail) lerp(b, hover[0][b.index], strength);
+    }
+
+    private void blendBody(float[][][] pose, float strength) {
+        for (Bone b : live) if (b.wing < 0) lerp(b, pose[0][b.index], strength);
+    }
+
+    private static void lerp(Bone b, float[] to, float strength) {
+        if (to == null) return;
+        float[] v = b.pose;
+        for (int i = 0; i < 3; i++) v[i] += strength * (to[i] - v[i]);
+        for (int i = 3; i < 6; i++) v[i] += strength * delta(to[i] - v[i]);
+    }
+
+    /** The move it is in, with the original's keyframes. */
+    private void act(DragonCombat c, float partial, float air) {
+        float t = c.tick + partial;
+        switch (c.act) {
+            case BITE -> keys(bite, t, air, 10, 10, 15, 20, 35);
+            case ROAR -> keys(roar, t, air, 10, 10, 20, 30, 40);
+            case SHAKE -> keys(grab, t, air, 15, 15, 25, 35, 45, 55, 65);
+            case TAIL -> keys(tail, t, air, 10, 10, 20, 30, 40);
+            case CHARGE -> keys(charge, t, air, 10, 10, 20, 25, 30);
+            case WINGS -> keys(wings, t, air, 5, 5, 10, 15, 20, 25, 30, 35, 45);
+            case EPIC -> keys(epic, t, air, 10, 10, 20, 30, 40, 50, 60);
+            case EAT -> {
+                float dip = 18 * DEG * MathHelper.clamp_float(Math.min(t, 20 - t) / 5, 0, 1);
+                bone("Neck1").pose[3] += dip;
+                bone("Neck2").pose[3] += dip;
+                jaw(t, 5, 20);
+            }
+            case SPEAK -> jaw(t, 0, 15);
+            case NONE -> {}
+        }
+    }
+
+    private static final float DEG = (float) Math.PI / 180;
+
+    private void jaw(float t, float from, float to) {
+        bone("Jaw").pose[3] += 18 * DEG * MathHelper.clamp_float(Math.min(t - from, to - t) / 5, 0, 1);
+    }
+
+    /** Eases in to the first pose, through the others at the given ticks, and out until the last one. */
+    private void keys(float[][][] frames, float t, float air, int in, int... at) {
+        int last = frames.length - 1, end = at[at.length - 1];
+        float fade = Math.min(1, t / in);
+        if (t > at[last]) fade = Math.max(0, (end - t) / (end - at[last]));
+        float phase = 0;
+        for (int i = 0; i < last; i++) phase += MathHelper.clamp_float((t - at[i]) / (at[i + 1] - at[i]), 0, 1);
+        blend(frames, Math.min(last, phase), fade, air);
+    }
+
     private void tuck(EntityIafDragon dragon, float partial, float air) {
         for (int side = 0; side < 2; side++) {
             float nearFloor = air * dragon.wings.ground(side, partial);
@@ -309,7 +399,7 @@ public final class BodyPose {
                 // The first two flight poses are raised and level. Keep the original cycle timing.
                 float f = .5F - .5F * MathHelper
                     .cos((Wingbeat.dragonTick(dragon) + partial) * (float) (2 * Math.PI / Wingbeat.DRAGON_TICKS));
-                for (Bone bone : bones.values()) {
+                for (Bone bone : live) {
                     if (bone.wing != side) continue;
                     float[] v = bone.pose, a = fly[0][bone.index], b = fly[1][bone.index];
                     if (a == null || b == null) continue;
@@ -323,7 +413,7 @@ public final class BodyPose {
             if (weight <= 0) continue;
             // Return the membranes, claws and fingers to their resting spread, then draw
             // the elbow back and flex the wrist. Leave the torso and neck animation alone.
-            for (Bone b : bones.values()) {
+            for (Bone b : live) {
                 if (b.wing != side) continue;
                 float[] v = b.pose, target = base[b.index];
                 for (int i = 0; i < 3; i++) v[i] += weight * (target[i] - v[i]);
@@ -358,7 +448,7 @@ public final class BodyPose {
 
         int sign = side == 0 ? 1 : -1;
         String arm = side == 0 ? "armL" : "armR", finger = side == 0 ? "fingerL" : "fingerR";
-        for (Bone b : bones.values()) {
+        for (Bone b : live) {
             if (b.wing != side) continue;
             float[] v = b.pose, level = fly[1][b.index];
             if (level == null) continue;
@@ -423,12 +513,18 @@ public final class BodyPose {
     private void project(Entity mob, HitPart[] parts, float scale, float heading, float head, float pitch,
         JointFrame.Box sink) {
         boolean serpent = mob instanceof EntitySeaSerpent;
+        live = rig;
         if (mob instanceof EntityLivingBase living) {
             animate(mob, living.limbSwing, living.limbSwingAmount, mob.ticksExisted + 1, head, pitch, sink == null);
         } else animate(mob, 0, 0, 0, 0, 0);
         if (sink == null && mob instanceof EntityIafDragon d) heading = d.renderYawOffset;
-        root.root(mob, heading, scale, serpent ? Math.toRadians(pitch) : 0, serpent ? 4 : 0);
-        for (Bone b : bones.values()) b.frame(root, 0, 0);
+        root.root(
+            mob,
+            heading,
+            scale,
+            Math.toRadians(serpent ? pitch : mob instanceof EntityIafDragon d ? d.lean(1) : 0),
+            serpent ? 4 : 0);
+        for (Bone b : live) b.frame(root, 0, 0);
         int index = 0;
         for (int i = 0; i < (sink == null ? targets.length : serpent ? 8 : DRAGON_SPINE); i++) {
             Bone b = targets[i];

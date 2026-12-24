@@ -18,6 +18,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragonEgg;
+import industries.angelic.mobrewindiceandfire.entity.Mount;
 
 public final class DragonItems {
 
@@ -67,7 +68,7 @@ public final class DragonItems {
                     Items.ender_pearl,
                     "gemDiamond",
                     "gemEmerald"));
-            skull[j] = CommonProxy.item("dragon_skull_" + element.name, new Item());
+            skull[j] = CommonProxy.item("dragon_skull_" + element.name, new SkullItem(element));
             stew[j] = CommonProxy.item(dishes[j], new Item().setMaxStackSize(1));
             Content.allow(active, flesh[j], heart[j], blood[j], crystal[j], skull[j], stew[j]);
             if (active && Content.recipes)
@@ -85,13 +86,27 @@ public final class DragonItems {
         for (Item meat : new Item[] { Items.porkchop, Items.beef, Items.chicken, Items.cooked_porkchop,
             Items.cooked_beef, Items.cooked_chicken })
             GameRegistry.addRecipe(new ItemStack(meal), "BMB", "MBM", "BMB", 'B', Items.bone, 'M', meat);
-        GameRegistry.addShapelessRecipe(new ItemStack(sickly), meal, Items.poisonous_potato);
-        if (Content.fire)
-            GameRegistry.addShapelessRecipe(new ItemStack(stew[0]), Items.bowl, Items.blaze_rod, Blocks.red_flower);
-        if (Content.ice)
-            GameRegistry.addShapelessRecipe(new ItemStack(stew[1]), Items.bowl, Items.quartz, Blocks.red_flower);
-        if (Content.lightning)
-            GameRegistry.addShapelessRecipe(new ItemStack(stew[2]), Items.bowl, Items.gold_ingot, Blocks.yellow_flower);
+        GameRegistry.addRecipe(
+            new ItemStack(sickly),
+            "SPS",
+            "PDP",
+            "SPS",
+            'S',
+            Items.spider_eye,
+            'P',
+            Items.poisonous_potato,
+            'D',
+            meal);
+        if (Content.fire) GameRegistry
+            .addShapelessRecipe(new ItemStack(stew[0]), Items.bowl, Items.blaze_rod, flower(0, Blocks.red_flower));
+        if (Content.ice) GameRegistry
+            .addShapelessRecipe(new ItemStack(stew[1]), Items.bowl, Items.quartz, flower(1, Blocks.red_flower));
+        if (Content.lightning) GameRegistry
+            .addShapelessRecipe(new ItemStack(stew[2]), Items.bowl, Items.gold_ingot, flower(2, Blocks.yellow_flower));
+    }
+
+    private static Block flower(int element, Block vanilla) {
+        return Content.lilies ? industries.angelic.mobrewindiceandfire.block.Lily.LILIES[element] : vanilla;
     }
 
     private static final class Egg extends Item {
@@ -122,6 +137,7 @@ public final class DragonItems {
                     p.getUniqueID()
                         .toString());
                 e.setLocationAndAngles(x + .5, y, z + .5, 0, 0);
+                if (stack.hasDisplayName()) e.setCustomNameTag(stack.getDisplayName());
                 if (world.spawnEntityInWorld(e) && !p.capabilities.isCreativeMode) stack.stackSize--;
             }
             return true;
@@ -247,13 +263,9 @@ public final class DragonItems {
 
         @Override
         public ItemStack onItemRightClick(ItemStack stack, World w, EntityPlayer p) {
-            if (!w.isRemote) {
-                for (Object o : w.getEntitiesWithinAABB(EntityIafDragon.class, p.boundingBox.expand(64, 128, 64))) {
-                    EntityIafDragon d = (EntityIafDragon) o;
-                    if (d.owns(p) && d.airborne()) d.land();
-                }
-                p.playSound("note.harp", 1, 1);
-            }
+            if (w.isRemote || !GearItems.ready(p, this, 60)) return stack;
+            Mount.call(w, p, Config.fluteDistance * 16);
+            w.playSoundAtEntity(p, CommonProxy.ID + ":dragon_flute", 1, 1.75F);
             return stack;
         }
     }

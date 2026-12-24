@@ -3,26 +3,22 @@ package industries.angelic.mobrewindiceandfire;
 import java.util.List;
 
 import net.minecraft.block.Block;
-import net.minecraft.block.material.Material;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraft.village.MerchantRecipe;
-import net.minecraft.village.MerchantRecipeList;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
-
-import com.mitchej123.supernova.api.ColoredLightSource;
-import com.mitchej123.supernova.api.PackedColorLight;
+import net.minecraftforge.oredict.ShapedOreRecipe;
 
 import cpw.mods.fml.common.registry.GameRegistry;
+import industries.angelic.mobrewindiceandfire.block.MyrmexBlocks;
 import industries.angelic.mobrewindiceandfire.entity.EntityMyrmex;
 import industries.angelic.mobrewindiceandfire.entity.EntityMyrmexEgg;
-import industries.angelic.mobrewindiceandfire.entity.MyrmexHives;
 import industries.angelic.mobrewindiceandfire.entity.MyrmexHives.Hive;
 
 public final class MyrmexItems {
@@ -36,6 +32,7 @@ public final class MyrmexItems {
 
     static void register() {
         stinger = CommonProxy.item("myrmex_stinger", new Item());
+        MyrmexBlocks.register();
         for (int i = 0; i < 2; i++) {
             String name = "myrmex_" + (i == 1 ? "jungle" : "desert") + "_";
             resin[i] = CommonProxy.item(name + "resin", new Item());
@@ -43,15 +40,9 @@ public final class MyrmexItems {
             eggs[i] = CommonProxy.item(name + "egg", new Egg(i == 1));
             staff[i] = CommonProxy.item(name + "staff", new Staff());
             swarm[i] = CommonProxy.item(name + "swarm", new Swarm(i == 1));
-            shell[i] = new Resin(name + "resin", false);
-            light[i] = new Resin(name + "biolight", true);
-            GameRegistry.registerBlock(shell[i], name + "resin_block");
-            GameRegistry.registerBlock(light[i], name + "biolight");
             Content.allow(Content.myrmex, stinger, resin[i], chitin[i], eggs[i], staff[i], swarm[i]);
-            Content.allowBlock(Content.myrmex, shell[i]);
-            Content.allowBlock(Content.myrmex, light[i]);
             if (!Content.myrmex || !Content.recipes) continue;
-            GameRegistry.addRecipe(new ItemStack(shell[i]), "RR", "RR", 'R', resin[i]);
+            MyrmexBlocks.recipes(i, resin[i]);
             GameRegistry.addRecipe(
                 new ItemStack(staff[i]),
                 "VCC",
@@ -63,41 +54,18 @@ public final class MyrmexItems {
                 chitin[i],
                 'B',
                 CommonProxy.witherbone);
-            GameRegistry.addRecipe(
-                new ItemStack(swarm[i]),
-                "EEE",
-                "ERE",
-                "RSR",
-                'E',
-                new ItemStack(eggs[i], 1, 32767),
-                'R',
-                shell[i],
-                'S',
-                Items.stick);
-        }
-    }
-
-    @cpw.mods.fml.common.Optional.Interface(
-        modid = "supernova",
-        iface = "com.mitchej123.supernova.api.ColoredLightSource")
-    private static final class Resin extends Block implements ColoredLightSource {
-
-        @Override
-        @cpw.mods.fml.common.Optional.Method(modid = "supernova")
-        public int getColoredLightEmission(int meta) {
-            if (!Content.coloredLights || !Content.myrmex) return 0;
-            if (this == light[0]) return PackedColorLight.pack(13, 10, 4);
-            if (this == light[1]) return PackedColorLight.pack(6, 13, 9);
-            return 0;
-        }
-
-        Resin(String name, boolean bright) {
-            super(Material.clay);
-            setHardness(bright ? .5F : 2.5F);
-            setBlockName(CommonProxy.ID + "." + name + (bright ? "" : "_block"));
-            setBlockTextureName(CommonProxy.ID + ":" + name + (bright ? "_top" : ""));
-            setCreativeTab(CreativeTabs.tabBlock);
-            if (bright) setLightLevel(.87F);
+            for (Block shell : new Block[] { MyrmexBlocks.hard[i], MyrmexBlocks.resin[i] }) GameRegistry.addRecipe(
+                new ShapedOreRecipe(
+                    swarm[i],
+                    "EEE",
+                    "ERE",
+                    "RSR",
+                    'E',
+                    new ItemStack(eggs[i], 1, 32767),
+                    'R',
+                    shell,
+                    'S',
+                    "stickWood"));
         }
     }
 
@@ -113,6 +81,11 @@ public final class MyrmexItems {
             this.jungle = jungle;
             setHasSubtypes(true);
             setMaxStackSize(1);
+        }
+
+        @Override
+        public boolean hasEffect(ItemStack stack, int pass) {
+            return stack.getItemDamage() == 4;
         }
 
         @Override
@@ -140,21 +113,41 @@ public final class MyrmexItems {
                 EntityMyrmexEgg e = new EntityMyrmexEgg(w);
                 e.setLocationAndAngles(x + .5, y, z + .5, p.rotationYaw, 0);
                 e.initialize(stack.getItemDamage(), jungle, null, p);
+                if (stack.hasDisplayName()) e.setCustomNameTag(stack.getDisplayName());
                 if (w.spawnEntityInWorld(e) && !p.capabilities.isCreativeMode) stack.stackSize--;
             }
             return true;
         }
     }
 
+    private static final List<String> BAD = java.util.Arrays
+        .asList("hostile", "no_trade", "cant_use_staff", "staff_already_set", "staff_not_set", "dupe_room");
+
+    public static void say(EntityPlayer p, String key, Object... args) {
+        ChatComponentTranslation line = new ChatComponentTranslation(
+            "message." + CommonProxy.ID + ".myrmex." + key,
+            args);
+        if (BAD.contains(key)) line.getChatStyle()
+            .setColor(EnumChatFormatting.RED);
+        p.addChatMessage(line);
+    }
+
     public static void bind(EntityPlayer p, ItemStack stack, Hive hive) {
-        if (hive.score(p) < 75) {
-            p.addChatMessage(new ChatComponentTranslation("message." + CommonProxy.ID + ".staff_low"));
+        if (!hive.obeys(p)) {
+            say(p, "cant_use_staff");
             return;
         }
         NBTTagCompound n = stack.getTagCompound();
         if (n == null) stack.setTagCompound(n = new NBTTagCompound());
+        if (hive.id.equals(n.getString("HiveUUID"))) {
+            say(p, "staff_already_set");
+            return;
+        }
         n.setString("HiveUUID", hive.id);
-        p.addChatMessage(new ChatComponentTranslation("message." + CommonProxy.ID + ".staff_bound"));
+        n.setIntArray("Hive", new int[] { hive.x, hive.y, hive.z });
+        if (hive.name()
+            .isEmpty()) say(p, "staff_set_unnamed", hive.x, hive.y, hive.z);
+        else say(p, "staff_set_named", hive.name(), hive.x, hive.y, hive.z);
     }
 
     private static final class Staff extends Item {
@@ -165,21 +158,41 @@ public final class MyrmexItems {
 
         @Override
         public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer p) {
-            if (world.isRemote || !stack.hasTagCompound()) return stack;
-            Hive hive = MyrmexHives.get(world)
-                .lookup(
-                    stack.getTagCompound()
-                        .getString("HiveUUID"));
-            if (hive == null || hive.score(p) < 75) return stack;
-            if (p.isSneaking()) hive.toggle();
-            p.addChatMessage(
-                new ChatComponentTranslation(
-                    "message." + CommonProxy.ID + (hive.reproduces() ? ".laying" : ".paused"),
-                    hive.population(),
-                    hive.x,
-                    hive.y,
-                    hive.z));
+            if (p.isSneaking()) return stack;
+            p.swingItem();
+            if (!world.isRemote && ready(p)) MyrmexNet.open(p, MyrmexNet.held(p), null);
             return stack;
+        }
+
+        @Override
+        public boolean onItemUse(ItemStack stack, EntityPlayer p, World w, int x, int y, int z, int side, float dx,
+            float dy, float dz) {
+            if (!p.isSneaking()) return false;
+            if (!w.isRemote && ready(p))
+                MyrmexNet.open(p, MyrmexNet.held(p), new int[] { x, side == 1 ? y + 1 : y, z });
+            return true;
+        }
+
+        private static boolean ready(EntityPlayer p) {
+            Hive hive = MyrmexNet.held(p);
+            if (hive != null && hive.obeys(p)) return true;
+            say(p, hive == null ? "staff_not_set" : "cant_use_staff");
+            return false;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void addInformation(ItemStack stack, EntityPlayer p, List list, boolean more) {
+            String key = "message." + CommonProxy.ID + ".myrmex.";
+            if (!stack.hasTagCompound() || !stack.getTagCompound()
+                .hasKey("HiveUUID")) {
+                list.add(StatCollector.translateToLocal(key + "staff_no_desc"));
+                return;
+            }
+            list.add(StatCollector.translateToLocal(key + "staff_desc"));
+            int[] at = stack.getTagCompound()
+                .getIntArray("Hive");
+            if (at.length == 3) list.add(at[0] + " " + at[1] + " " + at[2]);
         }
     }
 
@@ -210,25 +223,13 @@ public final class MyrmexItems {
             if (!p.capabilities.isCreativeMode) stack.stackSize--;
             return stack;
         }
-    }
 
-    @SuppressWarnings("unchecked")
-    public static MerchantRecipeList offers(EntityMyrmex mob) {
-        MerchantRecipeList list = new MerchantRecipeList();
-        Item currency = resin[mob.jungle() ? 1 : 0];
-        if (mob instanceof EntityMyrmex.Queen) {
-            int[] prices = { 10, 20, 30, 40, 60 };
-            for (int i = 0; i < 5; i++)
-                list.add(new MerchantRecipe(new ItemStack(currency, prices[i]), egg(mob.jungle(), i)));
-        } else if (mob instanceof EntityMyrmex.Worker) {
-            list.add(new MerchantRecipe(new ItemStack(Items.bone, 10), new ItemStack(currency)));
-            list.add(new MerchantRecipe(new ItemStack(Items.sugar, 15), new ItemStack(currency, 2)));
-            list.add(new MerchantRecipe(new ItemStack(currency), new ItemStack(Items.stick, 64)));
-        } else {
-            list.add(new MerchantRecipe(new ItemStack(currency, 2), new ItemStack(Items.quartz, 4)));
-            list.add(new MerchantRecipe(new ItemStack(currency, 3), new ItemStack(Items.gold_ingot)));
-            list.add(new MerchantRecipe(new ItemStack(currency, 8), new ItemStack(Items.ender_pearl)));
+        @Override
+        @SuppressWarnings("unchecked")
+        public void addInformation(ItemStack stack, EntityPlayer p, List list, boolean more) {
+            String key = "item." + CommonProxy.ID + ".myrmex_swarm.desc_";
+            list.add(EnumChatFormatting.GOLD + StatCollector.translateToLocal(key + "legendary"));
+            for (int i = 0; i < 2; i++) list.add(StatCollector.translateToLocal(key + i));
         }
-        return list;
     }
 }

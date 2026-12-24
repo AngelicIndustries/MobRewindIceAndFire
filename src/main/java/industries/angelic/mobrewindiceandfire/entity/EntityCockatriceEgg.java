@@ -5,6 +5,8 @@ import net.minecraft.entity.projectile.EntityThrowable;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
+import industries.angelic.mobrewindiceandfire.CommonProxy;
+
 public final class EntityCockatriceEgg extends EntityThrowable {
 
     public EntityCockatriceEgg(World world) {
@@ -13,6 +15,10 @@ public final class EntityCockatriceEgg extends EntityThrowable {
 
     public EntityCockatriceEgg(World world, EntityPlayer player) {
         super(world, player);
+    }
+
+    public EntityCockatriceEgg(World world, double x, double y, double z) {
+        super(world, x, y, z);
     }
 
     @Override
@@ -35,7 +41,7 @@ public final class EntityCockatriceEgg extends EntityThrowable {
 
     @Override
     public void handleHealthUpdate(byte id) {
-        if (id == 3) for (int i = 0; i < 8; i++) worldObj.spawnParticle("snowballpoof", posX, posY, posZ, 0, 0, 0);
+        if (id == 3) EntityHippogryphEgg.crack(this, CommonProxy.rottenEgg);
         else super.handleHealthUpdate(id);
     }
 }

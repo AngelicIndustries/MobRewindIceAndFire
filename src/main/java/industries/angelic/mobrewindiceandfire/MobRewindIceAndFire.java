@@ -7,6 +7,7 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLInterModComms;
+import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
 
@@ -36,6 +37,7 @@ public final class MobRewindIceAndFire {
     public void preInit(FMLPreInitializationEvent event) {
         Config.load(event.getSuggestedConfigurationFile());
         proxy.preInit();
+        Content.settle();
     }
 
     @Mod.EventHandler
@@ -54,5 +56,11 @@ public final class MobRewindIceAndFire {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         proxy.init();
+    }
+
+    @Mod.EventHandler
+    public void postInit(FMLPostInitializationEvent event) {
+        Content.prune();
+        Achievements.register();
     }
 }

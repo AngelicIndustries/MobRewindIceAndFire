@@ -8,14 +8,8 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemArmor;
-import net.minecraft.item.ItemAxe;
-import net.minecraft.item.ItemHoe;
-import net.minecraft.item.ItemPickaxe;
-import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.PotionEffect;
 import net.minecraftforge.common.util.EnumHelper;
 import net.minecraftforge.oredict.OreDictionary;
 import net.minecraftforge.oredict.ShapedOreRecipe;
@@ -27,7 +21,8 @@ import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
 public final class Dragonsteel {
 
     public static final Item[] ingot = new Item[3];
-    public static final Block[] brick = new Block[3], core = new Block[3], input = new Block[3];
+    public static final Block[] brick = new Block[3], core = new Block[3], input = new Block[3], metal = new Block[3],
+        scales = new Block[12];
     public static Block bone;
 
     private Dragonsteel() {}
@@ -37,7 +32,12 @@ public final class Dragonsteel {
         GameRegistry.registerTileEntity(
             industries.angelic.mobrewindiceandfire.block.ForgePort.class,
             CommonProxy.ID + ":dragonforge_port");
-        bone = storage("dragon_bone_block", DragonItems.bone, Content.dragons);
+        bone = industries.angelic.mobrewindiceandfire.block.Trophies.tough(
+            storage(
+                "dragon_bone_block",
+                new industries.angelic.mobrewindiceandfire.block.Trophies.Bones(),
+                DragonItems.bone,
+                Content.dragons));
         for (Element e : Element.values()) {
             int i = e.ordinal();
             String forge = "dragonforge_" + e.name;
@@ -45,6 +45,8 @@ public final class Dragonsteel {
             String scales = "blockDragonScale" + e.name;
             for (int k = 0; k < 4; k++) {
                 Block block = storage("dragonscale_" + e.colors[k], DragonItems.scales[4 * i + k], Content.dragon(e));
+                industries.angelic.mobrewindiceandfire.block.Trophies.tough(block);
+                Dragonsteel.scales[4 * i + k] = block;
                 if (Content.dragon(e)) OreDictionary.registerOre(scales, block);
             }
             brick[i] = block(forge + "_brick", new DragonForge(e, false));
@@ -72,7 +74,7 @@ public final class Dragonsteel {
             }
             ingot[i] = CommonProxy.item(metal + "_ingot", new Item());
             Content.allow(active, ingot[i]);
-            storage(metal + "_block", ingot[i], active);
+            Dragonsteel.metal[i] = storage(metal + "_block", ingot[i], active);
             equipment(e, metal, ingot[i]);
         }
     }
@@ -89,9 +91,10 @@ public final class Dragonsteel {
             setMaxStackSize(1);
         }
 
-        public int protection() {
+        public float protection() {
             return switch (type) {
-                case 1, 7 -> 2;
+                case 1 -> 2;
+                case 7 -> 1.5F;
                 case 2, 4 -> 3;
                 case 3 -> 5;
                 default -> 10;
@@ -102,8 +105,8 @@ public final class Dragonsteel {
     static void registerBarding() {
         String[] materials = { "iron", "gold", "diamond", "silver", "dragonsteel_fire", "dragonsteel_ice", "copper",
             "dragonsteel_lightning" };
-        Object[] ingredients = { "ingotIron", "ingotGold", "gemDiamond", "ingotSilver", ingot[0], ingot[1],
-            "ingotCopper", ingot[2] };
+        Object[] ingredients = { "blockIron", "blockGold", "blockDiamond", "blockSilver", metal[0], metal[1],
+            "blockCopper", metal[2] };
         String[] parts = { "head", "neck", "body", "tail" };
         String[][] patterns = { { " ##", "###" }, { "###", " ##" }, { "###", "###", "# #" }, { "  #", "## " } };
         for (int i = 0; i < materials.length; i++) for (int j = 0; j < parts.length; j++) {
@@ -111,7 +114,7 @@ public final class Dragonsteel {
                 .item("dragonarmor_" + materials[i] + "_" + parts[j], new Barding(i + 1, j, parts[j]));
             item.setCreativeTab(CreativeTabs.tabCombat);
             boolean active = Content.equipment && Content.dragons
-                && (!(ingredients[i] instanceof Item bar) || Content.active(bar));
+                && (!(ingredients[i] instanceof Block block) || Content.active(block));
             if (Content.allow(active, item) && Content.recipes)
                 GameRegistry.addRecipe(new ShapedOreRecipe(new ItemStack(item), patterns[j], '#', ingredients[i]));
         }
@@ -130,7 +133,12 @@ public final class Dragonsteel {
     }
 
     private static Block storage(String name, Item material, boolean active) {
-        Block b = block(name, new Block(Material.rock) {});
+        return storage(name, new Block(Material.rock) {}, material, active);
+    }
+
+    private static Block storage(String name, Block b, Item material, boolean active) {
+        block(name, b);
+        if (!name.startsWith("dragonsteel")) industries.angelic.mobrewindiceandfire.block.DragonBlocks.PROOF.add(b);
         if (!Content.allowBlock(active, b) || !Content.recipes) return b;
         GameRegistry.addRecipe(new ItemStack(b), "###", "###", "###", '#', material);
         GameRegistry.addShapelessRecipe(new ItemStack(material, 9), b);
@@ -139,40 +147,21 @@ public final class Dragonsteel {
 
     private static void equipment(Element e, String metal, Item bar) {
         String id = "MRIAF_DRAGONSTEEL_" + e.name();
-        Item.ToolMaterial tools = EnumHelper.addToolMaterial(id, 4, 8000, 10, 21, 10)
+        Item.ToolMaterial tools = EnumHelper
+            .addToolMaterial(id, 4, Config.dragonsteelUses, 10, Config.dragonsteelDamage - 4, 10)
             .setRepairItem(new ItemStack(bar));
         // In 1.7.10, 25 armor points cancel all normal damage.
         ItemArmor.ArmorMaterial armor = EnumHelper.addArmorMaterial(
             id,
-            500,
+            160,
             Content.equipment && Content.forge(e) ? new int[] { 4, 8, 6, 4 } : new int[4],
-            10);
+            30);
         gear(metal + "_helmet", new Plate(armor, 0, metal, bar), bar, "###", "# #");
         gear(metal + "_chestplate", new Plate(armor, 1, metal, bar), bar, "# #", "###", "###");
         gear(metal + "_leggings", new Plate(armor, 2, metal, bar), bar, "###", "# #", "# #");
         gear(metal + "_boots", new Plate(armor, 3, metal, bar), bar, "# #", "# #");
-        gear(metal + "_sword", new ItemSword(tools) {
-
-            @Override
-            public boolean hitEntity(ItemStack stack, EntityLivingBase victim, EntityLivingBase attacker) {
-                if (Content.available(stack) && !victim.worldObj.isRemote) switch (e) {
-                    case FIRE -> victim.setFire(15);
-                    case ICE -> {
-                        victim.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 300, 3));
-                        victim.addPotionEffect(new PotionEffect(Potion.digSlowdown.id, 300, 2));
-                    }
-                    case LIGHTNING -> {
-                        victim.worldObj.playSoundAtEntity(victim, "ambient.weather.thunder", 1, 1.4F);
-                        victim.addVelocity(0, .45, 0);
-                    }
-                }
-                return super.hitEntity(stack, victim, attacker);
-            }
-        }, bar, "#", "#", "H");
-        gear(metal + "_pickaxe", new ItemPickaxe(tools) {}, bar, "###", " H ", " H ");
-        gear(metal + "_axe", new ItemAxe(tools) {}, bar, "##", "#H", " H");
-        gear(metal + "_shovel", new ItemSpade(tools), bar, "#", "H", "H");
-        gear(metal + "_hoe", new ItemHoe(tools), bar, "##", " H", " H");
+        Item[] set = GearTools.set(tools, WeaponPerk.steel(e));
+        for (int i = 0; i < set.length; i++) gear(metal + "_" + GearTools.NAMES[i], set[i], bar, GearTools.PATTERNS[i]);
     }
 
     private static void gear(String name, Item item, Item bar, String... pattern) {

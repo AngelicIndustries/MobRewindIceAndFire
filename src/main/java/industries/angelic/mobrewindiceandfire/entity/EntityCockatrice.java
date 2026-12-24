@@ -2,6 +2,7 @@ package industries.angelic.mobrewindiceandfire.entity;
 
 import java.util.EnumSet;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -27,6 +28,7 @@ import net.minecraft.world.World;
 import industries.angelic.behavioral.compat.modern.Flag;
 import industries.angelic.behavioral.compat.modern.ModernGoal;
 import industries.angelic.behavioral.compat.modern.ModernGoals;
+import industries.angelic.behavioral.compat.modern.goal.LookGoals;
 import industries.angelic.behavioral.compat.modern.goal.RandomStrollGoal;
 import industries.angelic.behavioral.compat.modern.goal.SitWhenOrderedToGoal;
 import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
@@ -37,6 +39,7 @@ import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.Blindfold;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityCockatrice extends Companion {
@@ -72,7 +75,8 @@ public final class EntityCockatrice extends Companion {
             ModernGoals.<EntityCockatrice>goalSelector()
                 .add(1, "sit", p -> new SitWhenOrderedToGoal<>(p, NavProfile.MODERN_WALKER))
                 .add(2, "fight", FightGoal::new)
-                .add(3, "follow", p -> new ReturnGoal(p, 1.2, 9) {
+                .add(3, "snack", p -> new MountGoals.Snack<>(p, 8))
+                .add(3, "follow", p -> new ReturnGoal(p, 1, 49) {
 
                     @Override
                     protected Vec3 where() {
@@ -80,8 +84,14 @@ public final class EntityCockatrice extends Companion {
                         return owner == null ? null
                             : Vec3.createVectorHelper(owner.posX, owner.boundingBox.minY, owner.posZ);
                     }
+
+                    @Override
+                    public void tick() {
+                        EntityLivingBase owner = mob.getOwner();
+                        if (owner == null || !mob.orders.rejoin(owner)) super.tick();
+                    }
                 })
-                .add(4, "patrol", p -> new ReturnGoal(p, 1, 144) {
+                .add(4, "patrol", p -> new ReturnGoal(p, 1, 900) {
 
                     @Override
                     protected Vec3 where() {
@@ -90,6 +100,11 @@ public final class EntityCockatrice extends Companion {
                     }
                 })
                 .add(5, "wander", p -> new RandomStrollGoal<>(p, NavProfile.MODERN_WALKER, .85))
+                .add(
+                    9,
+                    "lookAtPlayer",
+                    p -> new LookGoals.LookAtPlayer<>(p, NavProfile.MODERN_WALKER, EntityPlayer.class, 6))
+                .add(9, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NavProfile.MODERN_WALKER))
                 .build(),
             ModernGoals.controls(EntityCockatrice::isSitting)))
         .walk(WalkProfile.NATURAL)
@@ -98,15 +113,35 @@ public final class EntityCockatrice extends Companion {
     private final PetOrders orders = new PetOrders(this, true);
     private int contact, friends, nextCount;
     private String trainer = "";
+    private Entity prey;
 
     public EntityCockatrice(World world) {
         super(world, "cockatrice", 1.1F, 1, 2);
+        experienceValue = 10;
     }
 
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(32);
+        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(Config.cockatriceHealth);
+        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(64);
+        getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(.4);
+    }
+
+    @Override
+    public int getTotalArmorValue() {
+        return 2;
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float damage) {
+        return source != DamageSource.inWall && super.attackEntityFrom(source, damage);
+    }
+
+    @Override
+    protected boolean accepts(ItemStack s) {
+        return s.getItem() == Items.rotten_flesh || s.getItem() instanceof ItemSeeds
+            || s.getItem() == Items.nether_wart;
     }
 
     @Override
@@ -135,8 +170,7 @@ public final class EntityCockatrice extends Companion {
             }
             return true;
         }
-        if (held.getItem() == Items.rotten_flesh || held.getItem() instanceof ItemSeeds
-            || held.getItem() == Items.nether_wart) {
+        if (accepts(held)) {
             if (!worldObj.isRemote && getHealth() < getMaxHealth()) {
                 heal(8);
                 consume(player);
@@ -199,13 +233,14 @@ public final class EntityCockatrice extends Companion {
 
     @Override
     protected void travel(float side, float forward) {
+        if (getAttackTarget() == null && rand.nextInt(300) == 0) actor().offer(Actor.ANIMATION_WATTLESHAKE);
         walk(side, forward);
     }
 
     /** Stares down whoever looks back at it, and pecks who comes close or can't see. */
     private static final class FightGoal extends ModernGoal<EntityCockatrice> {
 
-        private int nextHit;
+        private int nextHit, nextSpot;
 
         FightGoal(String path) {
             super(path, NavProfile.MODERN_WALKER);
@@ -220,7 +255,7 @@ public final class EntityCockatrice extends Companion {
                 && !mob.isChild()
                 && enemy != mob.getOwner()
                 && !(enemy instanceof EntityChicken || enemy instanceof EntityCockatrice)
-                && mob.getDistanceSqToEntity(enemy) <= 1024
+                && mob.getDistanceSqToEntity(enemy) <= 4096
                 && !(enemy instanceof EntityPlayer player && (player.capabilities.disableDamage
                     || mob.worldObj.difficultySetting == EnumDifficulty.PEACEFUL)))
                 return true;
@@ -254,6 +289,9 @@ public final class EntityCockatrice extends Companion {
                 || enemy.isPotionActive(Potion.blindness)
                 || Blindfold.wornBy(enemy);
             boolean visible = mob.canEntityBeSeen(enemy);
+            if (CreatureConfig.stareDown && !melee && visible && enemy instanceof EntityLiving prey)
+                prey.getLookHelper()
+                    .setLookPositionWithEntity(mob, 30, 30);
             if (!melee && visible && dist <= 24 * 24 && looking(enemy, mob)) {
                 navigation().stop();
                 moveControl().face(
@@ -263,14 +301,41 @@ public final class EntityCockatrice extends Companion {
                     mob.stare(enemy);
                     return;
                 }
-            } else navigation().moveTo(enemy, 1.15);
+            } else if (melee) navigation().moveTo(enemy, 1.5);
+            else if (dist > 225 || !visible) navigation().moveTo(enemy, 1);
+            else if (CreatureConfig.stareDown) faceUp(enemy);
             mob.lookAway();
-            if (melee && visible && dist < 3 && mob.ticksExisted >= nextHit) {
-                mob.swingItem();
-                enemy.attackEntityFrom(DamageSource.causeMobDamage(mob), 5);
+            double reach = 4 * mob.width * mob.width + enemy.width;
+            if (melee && visible && dist < reach && mob.ticksExisted >= nextHit && mob.attackEntityAsMob(enemy))
                 nextHit = mob.ticksExisted + 20;
-            }
         }
+
+        /** Walks to where its enemy looks. */
+        private void faceUp(EntityLivingBase enemy) {
+            if (mob.ticksExisted < nextSpot) return;
+            nextSpot = mob.ticksExisted + 20;
+            double yaw = Math.toRadians(enemy.rotationYawHead), away = 5 + random().nextInt(6);
+            navigation().moveTo(enemy.posX - away * Math.sin(yaw), enemy.posY, enemy.posZ + away * Math.cos(yaw), 1);
+        }
+    }
+
+    @Override
+    public boolean attackEntityAsMob(Entity victim) {
+        Clip playing = actor().getAnimation();
+        if (playing == Actor.ANIMATION_JUMPAT || playing == Actor.ANIMATION_BITE) return false;
+        prey = victim;
+        actor().play(rand.nextBoolean() ? Actor.ANIMATION_JUMPAT : Actor.ANIMATION_BITE);
+        return true;
+    }
+
+    @Override
+    public void act(Clip clip, int tick) {
+        if (worldObj.isRemote || prey == null || prey.isDead) return;
+        double distance = getDistanceSqToEntity(prey);
+        DamageSource source = DamageSource.causeMobDamage(this);
+        if (clip == Actor.ANIMATION_BITE && tick == 7 && distance < 8) prey.attackEntityFrom(source, 5);
+        if (clip == Actor.ANIMATION_JUMPAT && tick > 10 && distance < 4 && prey.attackEntityFrom(source, 5))
+            shove(prey, .8, 0);
     }
 
     private void lookAway() {

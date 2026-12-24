@@ -20,11 +20,20 @@ public final class Content {
     public static boolean enabled, naturalSpawns, structures, spawnEggs, recipes, equipment, dragonsteel;
     public static boolean pixies, hippocampi, hippogryphs, amphitheres, cockatrices, birds, ghosts, trolls, dread,
         hydras, serpents, myrmex, dragons, fire, ice, lightning;
+    public static boolean pixieVillages, graveyards, mausoleums, hydraLairs, myrmexHives, dragonDens, dragonRoosts,
+        dragonSkeletons;
     public static boolean cameraShakes, mountCamera, coloredLights, biomic, saltyMod, plantMegaPack, critterJars,
         nimbleSpiders;
+    public static boolean silver, copper, sapphire, coinPiles, lilies, podiums, chains, scribes, scribeHouses,
+        achievements;
+    public static boolean weaponFire, weaponIce, weaponLightning, weaponLightningFire, levitation, skeletonWitherbones,
+        creativeTabs;
+    public static boolean myrmexHunting, myrmexGathering, myrmexHarvest;
     private static final Set<Item> disabled = new HashSet<>();
+    private static Configuration config;
 
     static void load(Configuration c) {
+        config = c;
         enabled = c.getBoolean(
             "enabled",
             "content",
@@ -66,6 +75,52 @@ public final class Content {
             "content",
             true,
             "Dragonforges and Dragonsteel for enabled dragon elements. Gear also requires equipment.") && dragons;
+        pixieVillages = structure("pixieVillages", pixies);
+        graveyards = structure("graveyards", ghosts);
+        mausoleums = structure("mausoleums", dread);
+        hydraLairs = structure("hydraLairs", hydras);
+        myrmexHives = structure("myrmexHives", myrmex);
+        dragonDens = structure("dragonDens", dragons);
+        dragonRoosts = structure("dragonRoosts", dragons);
+        dragonSkeletons = structure("dragonSkeletons", dragons);
+        silver = feature("silver", true, "Silver ore, metal, tools and armor.");
+        copper = feature("copper", true, "Copper ore, metal, tools and armor.");
+        sapphire = feature("sapphire", true, "Sapphire ore, gems and blocks.");
+        coinPiles = feature("coinPiles", true, "Layered piles of gold, silver and copper coins.");
+        lilies = feature(
+            "lilies",
+            true,
+            "Fire, Frost and Lightning Lilies. Mixtures use vanilla flowers without them.");
+        podiums = feature("podiums", true, "Podiums that display an item.");
+        chains = feature("chains", true, "Chains that tie mobs to walls, players and each other.");
+        scribes = feature("scribes", true, "The scribe villager, his trades and his house.");
+        scribeHouses = structure("scribeHouses", scribes);
+        achievements = feature("achievements", true, "The achievement page.");
+        weaponFire = feature("dragonWeaponFireAbility", fire, "Flamed Dragonbone and Fire Dragonsteel weapons ignite.");
+        weaponIce = feature("dragonWeaponIceAbility", ice, "Iced Dragonbone and Ice Dragonsteel weapons freeze.");
+        weaponLightning = feature(
+            "dragonWeaponLightningAbility",
+            lightning,
+            "Lightning Dragonbone and Lightning Dragonsteel weapons call down lightning.");
+        weaponLightningFire = feature(
+            "dragonWeaponLightningFire",
+            weaponLightning,
+            "That lightning sets blocks on fire. Needs mobGriefing.");
+        levitation = feature("levitation", pixies, "Pixie dust and the Pixie Wand lift their target into the air.");
+        skeletonWitherbones = feature("skeletonWitherbones", true, "Wither skeletons may drop a Witherbone.");
+        creativeTabs = feature("creativeTabs", true, "Keep items and blocks in creative tabs of their own.");
+        myrmexHunting = feature(
+            "myrmexHunting",
+            myrmex,
+            "Myrmex attack animals, villagers, other colonies and strangers' pets, not only players.");
+        myrmexGathering = feature(
+            "myrmexGathering",
+            myrmex,
+            "Myrmex workers carry off any item they find on the ground.");
+        myrmexHarvest = feature(
+            "myrmexHarvest",
+            myrmex,
+            "Myrmex workers break plants, leaves and crops around their hive when mobGriefing is on.");
         cameraShakes = integration(
             c,
             "cameraShakes",
@@ -90,6 +145,47 @@ public final class Content {
 
     private static boolean integration(Configuration c, String name, String description) {
         return c.getBoolean(name, "integrations", true, description) && enabled;
+    }
+
+    /** A switch for one kind of structure, off with the family it belongs to. */
+    private static boolean structure(String name, boolean family) {
+        return config.getBoolean(name, "structures", true, "Generate these in new chunks.") && structures && family;
+    }
+
+    /** A switch for one piece of content that is neither a mob, an item nor a structure. */
+    static boolean feature(String name, boolean parent, String description) {
+        return config.getBoolean(name, "features", true, description) && enabled && parent;
+    }
+
+    /** Gives every registered item and block its own switch. Call it once they all are. */
+    static void settle() {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
+        for (Object key : Item.itemRegistry.getKeys()) if (key.toString()
+            .startsWith(CommonProxy.ID + ":")) names.add(key.toString());
+        for (String name : names) {
+            boolean on = config.getBoolean(
+                name.substring(CommonProxy.ID.length() + 1),
+                "items",
+                true,
+                "Allow this item: its use, recipes, drops, loot and place in the creative menu.");
+            Item item = (Item) Item.itemRegistry.getObject(name);
+            if (item instanceof net.minecraft.item.ItemBlock) allowBlock(on, Block.getBlockFromItem(item));
+            else allow(on, item);
+        }
+        if (config.hasChanged()) config.save();
+        if (!disabled.isEmpty()) net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new Content());
+    }
+
+    /** Takes out the recipes for disabled items. */
+    static void prune() {
+        if (disabled.isEmpty()) return;
+        net.minecraft.item.crafting.CraftingManager.getInstance()
+            .getRecipeList()
+            .removeIf(r -> !available(((net.minecraft.item.crafting.IRecipe) r).getRecipeOutput()));
+        java.util.Map<?, ?> smelting = net.minecraft.item.crafting.FurnaceRecipes.smelting()
+            .getSmeltingList();
+        smelting.entrySet()
+            .removeIf(e -> !available((ItemStack) e.getKey()) || !available((ItemStack) e.getValue()));
     }
 
     public static boolean dragon(Element element) {
@@ -124,7 +220,12 @@ public final class Content {
         return java.util.Collections.unmodifiableSet(disabled);
     }
 
-    static boolean active(Item item) {
+    /** Whether a block may still be generated. */
+    public static boolean active(Block block) {
+        return active(Item.getItemFromBlock(block));
+    }
+
+    public static boolean active(Item item) {
         return !disabled.contains(item);
     }
 
@@ -136,8 +237,12 @@ public final class Content {
         return disabled.contains(item) ? fallback : item;
     }
 
-    static void install() {
-        if (!disabled.isEmpty()) net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new Content());
+    // What a player or a pet carried stays theirs.
+    @SubscribeEvent
+    public void drop(net.minecraftforge.event.entity.living.LivingDropsEvent event) {
+        if (event.entityLiving instanceof net.minecraft.entity.player.EntityPlayer
+            || event.entityLiving instanceof net.minecraft.entity.passive.EntityTameable pet && pet.isTamed()) return;
+        event.drops.removeIf(drop -> !available(drop.getEntityItem()));
     }
 
     @SubscribeEvent

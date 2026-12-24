@@ -60,6 +60,26 @@ public final class Habitat {
                 && BiomeDictionary.isBiomeOfType(biome, Type.SPOOKY);
     }
 
+    /** Dark and magic forests, and dense ones that are neither hot, cold, wet, dry nor hilly. */
+    public static boolean pixies(BiomeGenBase biome) {
+        if (darkForest(biome) || BiomeDictionary.isBiomeOfType(biome, Type.MAGICAL)) return true;
+        if (!BiomeDictionary.isBiomeOfType(biome, Type.FOREST) || !BiomeDictionary.isBiomeOfType(biome, Type.DENSE))
+            return false;
+        for (Type wrong : new Type[] { Type.MOUNTAIN, Type.HILLS, Type.WET, Type.HOT, Type.COLD, Type.DRY,
+            Type.CONIFEROUS }) if (BiomeDictionary.isBiomeOfType(biome, wrong)) return false;
+        return true;
+    }
+
+    /** Where hippogryphs live. */
+    public static boolean hills(BiomeGenBase biome) {
+        return BiomeDictionary.isBiomeOfType(biome, Type.MOUNTAIN) || BiomeDictionary.isBiomeOfType(biome, Type.HILLS)
+            || BiomeDictionary.isBiomeOfType(biome, Type.MESA);
+    }
+
+    public static boolean badlands(Block b) {
+        return b == Blocks.sand || b == Blocks.hardened_clay || b == Blocks.stained_hardened_clay;
+    }
+
     // Allowlisted natural terrain only. A material check alone also matches player builds.
     public static boolean turf(Block b) {
         if (b == Blocks.grass) return true;
@@ -78,7 +98,7 @@ public final class Habitat {
     }
 
     public static boolean rock(Block b) {
-        if (b == Blocks.stone) return true;
+        if (b == Blocks.stone || b instanceof Materials.Ore) return true;
         String name = Block.blockRegistry.getNameForObject(b);
         return "etfuturum:deepslate".equals(name) || "etfuturum:tuff".equals(name)
             || Content.biomic && "biomic:chalk".equals(name);

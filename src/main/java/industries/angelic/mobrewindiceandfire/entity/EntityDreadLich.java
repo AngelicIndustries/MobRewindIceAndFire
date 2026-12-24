@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.MathHelper;
+import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 
 import industries.angelic.behavioral.compat.modern.Flag;
@@ -13,10 +14,12 @@ import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
+import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
 
 public final class EntityDreadLich extends EntityDread {
 
-    public static final Behavior<EntityDreadLich> BEHAVIOR = behavior(CastGoal::new);
+    public static final Behavior<EntityDreadLich> BEHAVIOR = behavior(1, CastGoal::new);
 
     private int summonDelay, shotDelay;
 
@@ -26,7 +29,13 @@ public final class EntityDreadLich extends EntityDread {
 
     @Override
     public boolean getCanSpawnHere() {
-        return Config.lichChance > 0 && rand.nextInt(Config.lichChance) == 0 && super.getCanSpawnHere();
+        // It walks by day too, so vanilla's light check for monsters is left out.
+        return Config.lichChance > 0 && rand.nextInt(Config.lichChance) == 0
+            && worldObj.difficultySetting != EnumDifficulty.PEACEFUL
+            && worldObj.checkNoEntityCollision(boundingBox)
+            && worldObj.getCollidingBoundingBoxes(this, boundingBox)
+                .isEmpty()
+            && !worldObj.isAnyLiquid(boundingBox);
     }
 
     public int minions() {
@@ -59,12 +68,25 @@ public final class EntityDreadLich extends EntityDread {
                     || !canEntityBeSeen(minion)) continue;
                 minion.follow(this);
                 if (!worldObj.spawnEntityInWorld(minion)) return false;
-                playSound(CommonProxy.ID + ":dread.lich_summon", 1, 1);
-                swingItem();
+                playSound(CommonProxy.ID + ":dread.lich_summon", getSoundVolume(), getSoundPitch());
+                actor().play(Actor.ANIMATION_SUMMON);
                 return true;
             }
         }
         return false;
+    }
+
+    @Override
+    public void act(Clip clip, int tick) {
+        super.act(clip, tick);
+        if (!worldObj.isRemote || clip != Actor.ANIMATION_SUMMON) return;
+        float turn = (float) Math.toRadians(renderYawOffset) + MathHelper.cos(ticksExisted * .6662F) * .25F;
+        for (int side = -1; side <= 1; side += 2) MobRewindIceAndFire.proxy.effect(
+            CommonProxy.Effect.FROST,
+            this,
+            posX + side * .6 * MathHelper.cos(turn),
+            posY + 1.8,
+            posZ + side * .6 * MathHelper.sin(turn));
     }
 
     @Override
@@ -74,8 +96,11 @@ public final class EntityDreadLich extends EntityDread {
         super.onLivingUpdate();
     }
 
-    /** Stands where it can see its enemy and sends skulls and minions at it. */
+    /** Circles its enemy within sight and sends skulls and minions at it. */
     private static final class CastGoal extends ModernGoal<EntityDreadLich> {
+
+        private int seen, strafed;
+        private boolean clockwise, backwards;
 
         CastGoal(String path) {
             super(path, NavProfile.MODERN_WALKER);
@@ -89,7 +114,14 @@ public final class EntityDreadLich extends EntityDread {
         }
 
         @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
         public void stop() {
+            seen = 0;
+            strafed = -1;
             navigation().stop();
         }
 
@@ -98,12 +130,26 @@ public final class EntityDreadLich extends EntityDread {
             EntityLivingBase enemy = mob.getAttackTarget();
             if (enemy == null) return;
             lookControl().setLookAt(enemy, 30, 30);
-            if (!mob.canEntityBeSeen(enemy) || mob.getDistanceSqToEntity(enemy) > 400) {
+            double distance = mob.getDistanceSqToEntity(enemy) / 225;
+            boolean sees = mob.getEntitySenses()
+                .canSee(enemy);
+            seen = sees ? Math.max(0, seen) + 1 : Math.min(0, seen) - 1;
+            if (distance > 1 || seen < 20) {
                 navigation().moveTo(enemy, 1);
-                return;
+                strafed = -1;
+            } else {
+                navigation().stop();
+                if (++strafed >= 20) {
+                    if (random().nextFloat() < .3F) clockwise = !clockwise;
+                    if (random().nextFloat() < .3F) backwards = !backwards;
+                    strafed = 0;
+                }
+                if (distance > .75) backwards = false;
+                else if (distance < .25) backwards = true;
+                moveControl().strafe(backwards ? -.5F : .5F, clockwise ? .5F : -.5F, enemy);
             }
-            navigation().stop();
-            if (mob.summonDelay == 0) {
+            if (!sees) return;
+            if (CreatureConfig.summons && mob.summonDelay == 0) {
                 mob.summonDelay = 100;
                 if (mob.minions() < 5 && mob.summon()) return;
             }
@@ -111,7 +157,7 @@ public final class EntityDreadLich extends EntityDread {
                 mob.shotDelay = 100;
                 mob.worldObj.spawnEntityInWorld(new EntityDreadSkull(mob.worldObj, mob, enemy));
                 mob.swingItem();
-                mob.playSound("mob.wither.shoot", .45F, 1.3F);
+                mob.playSound("mob.zombie.infect", mob.getSoundVolume(), mob.getSoundPitch());
             }
         }
     }

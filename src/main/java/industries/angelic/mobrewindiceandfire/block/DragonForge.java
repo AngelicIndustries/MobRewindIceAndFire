@@ -25,6 +25,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
+import industries.angelic.mobrewindiceandfire.DragonConfig;
 import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.Dragonsteel;
 import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
@@ -69,6 +70,16 @@ public final class DragonForge extends Block implements ColoredLightSource {
         super(Material.rock);
         element = e;
         this.core = core;
+    }
+
+    @Override
+    public boolean hasComparatorInputOverride() {
+        return core;
+    }
+
+    @Override
+    public int getComparatorInputOverride(World w, int x, int y, int z, int side) {
+        return net.minecraft.inventory.Container.calcRedstoneFromInventory((IInventory) w.getTileEntity(x, y, z));
     }
 
     @Override
@@ -158,10 +169,32 @@ public final class DragonForge extends Block implements ColoredLightSource {
             return port;
         }
 
+        private boolean steel() {
+            return iron(slots[0]) && isItemValidForSlot(1, slots[1]);
+        }
+
+        /** What comes out: dragonsteel, or what is left of anything else. */
+        private ItemStack result() {
+            if (steel()) return new ItemStack(Dragonsteel.ingot[element().ordinal()]);
+            Block rest = element() == Element.ICE ? DragonBlocks.dragonIce : DragonBlocks.ash;
+            return slots[0] != null && DragonConfig.forgeByproducts && Content.active(rest) ? new ItemStack(rest)
+                : null;
+        }
+
+        private int duration() {
+            return steel() ? DURATION : 100;
+        }
+
         private boolean ready() {
-            return isItemValidForSlot(0, slots[0]) && isItemValidForSlot(1, slots[1])
-                && (slots[2] == null || slots[2].getItem() == Dragonsteel.ingot[element().ordinal()]
-                    && slots[2].stackSize < slots[2].getMaxStackSize());
+            if (!Content.forge(element())) return false;
+            ItemStack out = result();
+            return out != null
+                && (slots[2] == null || slots[2].isItemEqual(out) && slots[2].stackSize < slots[2].getMaxStackSize());
+        }
+
+        /** Out of {@link #DURATION}, for the arrow. */
+        public int shown() {
+            return progress * DURATION / duration();
         }
 
         private void lights(boolean on) {
@@ -215,11 +248,12 @@ public final class DragonForge extends Block implements ColoredLightSource {
             if (hot <= 0) return;
             if (getBlockMetadata() == 0) lights(true);
             hot--;
-            if (++progress >= DURATION) {
+            if (++progress >= duration()) {
                 progress = hot = 0;
+                ItemStack out = result();
                 decrStackSize(0, 1);
                 decrStackSize(1, 1);
-                if (slots[2] == null) slots[2] = new ItemStack(Dragonsteel.ingot[element().ordinal()]);
+                if (slots[2] == null) slots[2] = out;
                 else slots[2].stackSize++;
                 worldObj.playSoundEffect(xCoord + .5, yCoord + .5, zCoord + .5, "random.anvil_use", .7F, 1);
             }
@@ -270,6 +304,7 @@ public final class DragonForge extends Block implements ColoredLightSource {
 
         @Override
         public void setInventorySlotContents(int i, ItemStack stack) {
+            if (i == 0 && (stack == null || slots[0] == null || !stack.isItemEqual(slots[0]))) progress = 0;
             slots[i] = stack;
             if (stack != null) stack.stackSize = Math.min(stack.stackSize, getInventoryStackLimit());
             markDirty();
@@ -306,7 +341,11 @@ public final class DragonForge extends Block implements ColoredLightSource {
         public boolean isItemValidForSlot(int i, ItemStack s) {
             if (!Content.forge(element()) || s == null || s.stackSize <= 0) return false;
             if (i == 1) return s.getItem() == DragonItems.blood[element().ordinal()];
-            if (i != 0) return false;
+            return i == 0 && (iron(s) || DragonConfig.forgeByproducts);
+        }
+
+        private static boolean iron(ItemStack s) {
+            if (s == null) return false;
             if (s.getItem() == Items.iron_ingot) return true;
             for (int id : OreDictionary.getOreIDs(s)) if ("ingotIron".equals(OreDictionary.getOreName(id))) return true;
             return false;

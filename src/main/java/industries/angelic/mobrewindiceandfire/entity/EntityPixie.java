@@ -13,6 +13,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
@@ -21,6 +22,7 @@ import industries.angelic.behavioral.compat.modern.ModernGoal;
 import industries.angelic.behavioral.compat.modern.ModernGoals;
 import industries.angelic.behavioral.compat.modern.RandomPos;
 import industries.angelic.behavioral.compat.modern.goal.FollowOwnerGoal;
+import industries.angelic.behavioral.compat.modern.goal.LookGoals;
 import industries.angelic.behavioral.core.motion.WalkProfile;
 import industries.angelic.behavioral.core.nav.Free;
 import industries.angelic.behavioral.core.node.Nodes;
@@ -30,6 +32,8 @@ import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
+import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
@@ -40,6 +44,8 @@ public final class EntityPixie extends Companion {
     private static final Potion[] CURSES = { Potion.weakness, Potion.confusion, Potion.moveSlowdown, Potion.blindness,
         Potion.digSlowdown };
     private int cooldown;
+    /** For how long it has carried its loot. */
+    private int laden;
     public int houseDelay;
 
     /** Its wings have no room here, so it goes on foot. */
@@ -59,6 +65,8 @@ public final class EntityPixie extends Companion {
                     .add(4, "steal", StealGoal::new)
                     .add(5, "shelter", ShelterGoal::new)
                     .add(6, "flutter", FlutterGoal::new)
+                    .add(7, "lookAtPlayer", p -> new LookGoals.LookAtPlayer<>(p, NAV, EntityPlayer.class, 6))
+                    .add(8, "lookAround", p -> new LookGoals.RandomLookAround<>(p, NAV))
                     .build(),
                 ModernGoals.controls(EntityPixie::isSitting)))
         .walk(WalkProfile.NATURAL)
@@ -91,6 +99,11 @@ public final class EntityPixie extends Companion {
 
     @Override
     protected void fall(float distance) {}
+
+    @Override
+    protected int getExperiencePoints(EntityPlayer p) {
+        return 3;
+    }
 
     @Override
     protected boolean accepts(ItemStack stack) {
@@ -127,6 +140,11 @@ public final class EntityPixie extends Companion {
         return super.interact(p);
     }
 
+    private boolean ownerClose() {
+        EntityLivingBase owner = isTamed() ? getOwner() : null;
+        return owner != null && getDistanceSqToEntity(owner) < 100;
+    }
+
     private void surrender() {
         if (getHeldItem() == null) return;
         entityDropItem(getHeldItem(), 0);
@@ -140,9 +158,8 @@ public final class EntityPixie extends Companion {
             surrender();
             return true;
         }
-        if (isTamed() && source.getEntity() != null
-            && source.getEntity() == getOwner()
-            && getDistanceSqToEntity(getOwner()) < 100) return false;
+        if (source.getEntity() instanceof EntityPlayer p && owns(p) || source == DamageSource.inWall && ownerClose())
+            return false;
         return super.attackEntityFrom(source, amount);
     }
 
@@ -165,15 +182,19 @@ public final class EntityPixie extends Companion {
 
     @Override
     public void onLivingUpdate() {
-        if (!worldObj.isRemote) {
+        if (worldObj.isRemote) MobRewindIceAndFire.proxy.sparkle(
+            worldObj,
+            variant(),
+            posX + (rand.nextFloat() * 2 - 1) * width,
+            posY + rand.nextFloat() * height,
+            posZ + (rand.nextFloat() * 2 - 1) * width);
+        else {
+            laden = getHeldItem() == null || isTamed() ? 0 : laden + 1;
             if (cooldown > 0) cooldown--;
             if (houseDelay > 0) houseDelay--;
             // Without an owner the game parses an empty id and catches the exception.
-            if (isTamed() && ticksExisted % 80 == 0) {
-                EntityLivingBase owner = getOwner();
-                if (owner != null && getDistanceSqToEntity(owner) < 100)
-                    owner.addPotionEffect(new PotionEffect(GIFTS[variant()].id, 100, 0, true));
-            }
+            if (ticksExisted % 80 == 0 && ownerClose())
+                getOwner().addPotionEffect(new PotionEffect(GIFTS[variant()].id, 100, 0, true));
         }
         super.onLivingUpdate();
     }
@@ -250,7 +271,7 @@ public final class EntityPixie extends Companion {
         }
     }
 
-    /** Off with its loot. */
+    /** Off with its loot, slower the longer it carries it. */
     private static final class EscapeGoal extends PlayerGoal {
 
         EscapeGoal(String path) {
@@ -270,7 +291,7 @@ public final class EntityPixie extends Companion {
                 mob.posX + dx * away,
                 Math.max(mob.posY, player.boundingBox.minY + 3),
                 mob.posZ + dz * away,
-                .75);
+                mob.laden > 6000 ? .14 : mob.laden > 600 ? .35 : .75);
         }
     }
 
@@ -292,31 +313,65 @@ public final class EntityPixie extends Companion {
         }
     }
 
-    /** A wild one moves into an empty house nearby. */
-    private static final class ShelterGoal extends ModernGoal<EntityPixie> {
+    /** Moves into an empty house nearby, unless its owner is around. */
+    private static final class ShelterGoal extends PixieGoal {
 
-        private int next;
+        private PixieHomes.Home home;
+        private int next, patience;
 
         ShelterGoal(String path) {
-            super(path, NAV);
+            super(path);
         }
 
         @Override
         public boolean canUse() {
-            if (mob.ticksExisted < next || mob.houseDelay > 0 || mob.isTamed() || mob.getHeldItem() != null)
-                return false;
+            if (!CreatureConfig.homes || mob.ticksExisted < next
+                || mob.houseDelay > 0
+                || mob.isSitting()
+                || mob.ownerClose()) return false;
             next = mob.ticksExisted + 40;
-            World world = mob.worldObj;
-            int x = (int) Math.floor(mob.posX), y = (int) Math.floor(mob.posY), z = (int) Math.floor(mob.posZ);
-            for (int a = x - 2; a <= x + 2; a++) for (int b = y - 3; b <= y; b++) for (int c = z - 2; c <= z + 2; c++) {
-                if (world.blockExists(a, b, c) && world.getBlock(a, b, c) == PixieHomes.house
-                    && world.getBlockMetadata(a, b, c) == 0
-                    && world.setBlockMetadataWithNotify(a, b, c, 1 + mob.variant(), 3)) {
-                    mob.setDead();
-                    return false;
+            home = null;
+            double best = 300;
+            int x = MathHelper.floor_double(mob.posX), z = MathHelper.floor_double(mob.posZ);
+            for (int i = x - 10 >> 4; i <= x + 10 >> 4; i++) for (int k = z - 10 >> 4; k <= z + 10 >> 4; k++) {
+                if (!mob.worldObj.blockExists(i << 4, 64, k << 4)) continue;
+                for (Object o : mob.worldObj.getChunkFromChunkCoords(i, k).chunkTileEntityMap.values()) {
+                    if (!(o instanceof PixieHomes.Home house) || !house.vacant()
+                        || Math.abs(house.xCoord - mob.posX) > 10
+                        || Math.abs(house.yCoord - mob.posY) > 10
+                        || Math.abs(house.zCoord - mob.posZ) > 10) continue;
+                    double d = mob.getDistanceSq(house.xCoord + .5, house.yCoord + .5, house.zCoord + .5);
+                    if (d < best) {
+                        best = d;
+                        home = house;
+                    }
                 }
             }
-            return false;
+            patience = 200;
+            return home != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return patience > 0 && home.vacant();
+        }
+
+        @Override
+        public void stop() {
+            super.stop();
+            // It can't get in, so it looks elsewhere for a while.
+            if (patience <= 0) mob.houseDelay = 500;
+        }
+
+        @Override
+        public void tick() {
+            double x = home.xCoord + .5, y = home.yCoord + .5, z = home.zCoord + .5;
+            patience -= 2;
+            lookControl().setLookAt(x, y, z, 180, 20);
+            if (mob.getDistanceSq(x, y, z) < 1.5) {
+                if (home.welcome(mob)) mob.setDead();
+            } else if (mob.grounded) navigation().moveTo(x, y, z, 1);
+            else moveControl().setWantedPosition(x, y, z, .35);
         }
     }
 
@@ -345,9 +400,17 @@ public final class EntityPixie extends Companion {
                 if (spot != null) navigation().moveTo(spot.xCoord, spot.yCoord, spot.zCoord, 1);
                 return;
             }
-            Vec3 look = mob.getLook(0);
-            Vec3 spot = RandomPos.hover(mob, 7, 3, look.xCoord, look.zCoord, (float) Math.PI, 4, 1);
-            if (spot != null) moveControl().setWantedPosition(spot.xCoord, spot.yCoord, spot.zCoord, .35);
+            int x = MathHelper.floor_double(mob.posX) + random().nextInt(15) - 7,
+                z = MathHelper.floor_double(mob.posZ) + random().nextInt(15) - 7, y = MathHelper.floor_double(mob.posY);
+            // Close over the ground it rises, higher up it keeps its height.
+            for (int down = 0; down < 3; down++) if (!mob.worldObj.isAirBlock(x, y - down, z)) {
+                y += down;
+                break;
+            }
+            if (mob.worldObj.isAirBlock(x, y, z) && mob.worldObj.rayTraceBlocks(
+                Vec3.createVectorHelper(mob.posX, mob.posY + .5, mob.posZ),
+                Vec3.createVectorHelper(x + .5, y + .5, z + .5)) == null)
+                moveControl().setWantedPosition(x + .5, y + .5, z + .5, .35);
         }
     }
 
@@ -373,12 +436,14 @@ public final class EntityPixie extends Companion {
     public void writeEntityToNBT(NBTTagCompound n) {
         super.writeEntityToNBT(n);
         n.setInteger("StealCooldown", cooldown);
+        n.setInteger("HoldingTicks", laden);
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound n) {
         super.readEntityFromNBT(n);
         cooldown = n.getInteger("StealCooldown");
+        laden = n.getInteger("HoldingTicks");
     }
 
     @cpw.mods.fml.common.Optional.Method(modid = "supernova")

@@ -26,6 +26,8 @@ import industries.angelic.behavioral.core.node.Nodes;
 import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
+import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityHydra extends EntityMob implements HitPart.Owner {
@@ -66,6 +68,7 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
     private final Part[] parts = new Part[3 * MAX_HEADS + 5];
     private final float[] wounds = new float[MAX_HEADS];
     private final int[] action = new int[MAX_HEADS];
+    private final int[] speech = new int[MAX_HEADS];
     private int biteDelay, spitDelay, regrowth;
     private boolean single;
 
@@ -106,7 +109,8 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(250);
+        getEntityAttribute(SharedMonsterAttributes.maxHealth)
+            .setBaseValue(industries.angelic.mobrewindiceandfire.Config.hydraHealth);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(.3);
         getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(3);
     }
@@ -144,6 +148,26 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
 
     public float bite(int i, float partial) {
         return action[i] > 0 ? Math.max(0, 1 - Math.abs(action[i] - partial - 5) / 5) : 0;
+    }
+
+    /** How far a call opens a head's jaw. */
+    public float speech(int i, float partial) {
+        return speech[i] == 0 ? 0 : MathHelper.sin((speech[i] - partial) * .1F * (float) Math.PI);
+    }
+
+    private void speak() {
+        if (!worldObj.isRemote) worldObj.setEntityState(this, (byte) (50 + rand.nextInt(heads())));
+    }
+
+    @Override
+    public void playLivingSound() {
+        super.playLivingSound();
+        speak();
+    }
+
+    @Override
+    public int getTalkInterval() {
+        return 100 / heads();
     }
 
     public float offset(int i) {
@@ -184,6 +208,7 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
         if (worldObj.isRemote || !isEntityAlive() || src.getEntity() == this || isEntityInvulnerable()) return false;
         boolean protectedHealth = heads() > 1 && getHealth() <= damage + 5 && !src.canHarmInCreative();
         if (!protectedHealth && !super.attackEntityFrom(src, damage)) return false;
+        speak();
         if (index >= 0 && stump() == -1 && damage > 0) {
             wounds[index] += damage;
             if (wounds[index] > Math.max(5, getMaxHealth() * .08F)) {
@@ -198,7 +223,7 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
     }
 
     private void recover() {
-        if (heads() == 1 && !isBurning()) {
+        if (CreatureConfig.regrowth && heads() == 1 && !isBurning()) {
             dataWatcher.updateObject(21, (byte) 2);
             dataWatcher.updateObject(22, (byte) 1);
             single = true;
@@ -206,7 +231,7 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
         }
         if (stump() != -1 && ++regrowth >= 100) {
             int count = heads();
-            if (isBurning()) {
+            if (isBurning() || !CreatureConfig.regrowth) {
                 int removed = stump();
                 wounds[removed] = wounds[count - 1];
                 wounds[count - 1] = 0;
@@ -274,7 +299,11 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
         super.onLivingUpdate();
         if (!worldObj.isRemote) recover();
         if (worldObj.isRemote) {
-            for (int i = 0; i < heads(); i++) if (action[i] > 0) action[i]--;
+            for (int i = 0; i < heads(); i++) {
+                if (action[i] > 0) action[i]--;
+                if (speech[i] > 0) speech[i]--;
+            }
+            if (stump() != -1) bleed(stump());
             return;
         }
         EntityLivingBase victim = getAttackTarget();
@@ -323,9 +352,22 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
         dataWatcher.updateObject(23, mask);
     }
 
+    private void bleed(int i) {
+        double yaw = Math.toRadians(renderYawOffset), a = yaw + Math.toRadians(spread(i)), side = offset(i) * .15;
+        double x = posX + side * Math.cos(yaw) - 1.06 * Math.sin(yaw) - .75 * Math.sin(a);
+        double z = posZ + side * Math.sin(yaw) + 1.06 * Math.cos(yaw) + .75 * Math.cos(a);
+        for (int k = 0; k < 5; k++) MobRewindIceAndFire.proxy.effect(
+            CommonProxy.Effect.BLOOD,
+            this,
+            x + (rand.nextFloat() - .5) * .66,
+            posY + 1.1,
+            z + (rand.nextFloat() - .5) * .66);
+    }
+
     @Override
     public void handleHealthUpdate(byte status) {
         if (status >= 40 && status < 49) action[status - 40] = 10;
+        else if (status >= 50 && status < 59) speech[status - 50] = 10;
         else super.handleHealthUpdate(status);
     }
 
@@ -378,7 +420,7 @@ public final class EntityHydra extends EntityMob implements HitPart.Owner {
     protected void dropFewItems(boolean player, int looting) {
         for (int i = 0; i < 3; i++) {
             boolean fang = rand.nextBoolean();
-            int count = rand.nextInt((fang ? 6 : 5) + (fang ? 3 : 1) * looting);
+            int count = rand.nextInt(fang ? 6 : 5) + rand.nextInt((fang ? 3 : 1) * looting + 1);
             if (count > 0) dropItem(fang ? CommonProxy.hydraFang : Items.rotten_flesh, count);
         }
         if (player && rand.nextFloat() < .1F * (1 + looting)) dropItem(CommonProxy.hydraHeart, 1);

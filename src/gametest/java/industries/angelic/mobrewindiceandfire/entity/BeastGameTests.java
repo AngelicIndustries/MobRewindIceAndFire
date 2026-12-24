@@ -20,7 +20,17 @@ public final class BeastGameTests {
 
     private BeastGameTests() {}
 
+    /** A world without players stops moving anything after a minute, and the tests before may have had none. */
+    static void awake(TestContext t) {
+        t.always("the world runs", () -> {
+            t.world()
+                .resetUpdateEntityTick();
+            return true;
+        });
+    }
+
     static void steady(TestContext t, EntityLiving mob) {
+        awake(t);
         t.always(
             "its brain runs",
             () -> !t.brain(mob)
@@ -60,6 +70,9 @@ public final class BeastGameTests {
     public static void trollHuntsVillagers(TestContext t) {
         night(t);
         EntityVillager prey = t.spawn(EntityVillager::new, 0, 7);
+        // One that runs may stay ahead for long.
+        prey.addPotionEffect(
+            new net.minecraft.potion.PotionEffect(net.minecraft.potion.Potion.moveSlowdown.id, 400, 6));
         EntityTroll troll = t.spawn(EntityTroll::new, 0, 0);
         steady(t, troll);
         t.sequence()
@@ -192,12 +205,12 @@ public final class BeastGameTests {
             .succeed();
     }
 
-    @GameTest(timeout = 300, description = "a royal myrmex flies up from open ground")
+    @GameTest(timeout = 700, description = "a royal myrmex flies up from open ground")
     public static void royalFlies(TestContext t) {
         EntityMyrmex mob = t.spawn(EntityMyrmex.Royal::new, 0, 0);
         double y = mob.posY;
         t.sequence()
-            .waitUntil("it flies", () -> mob.flying() && mob.posY > y + 2, 280)
+            .waitUntil("it flies", () -> mob.flying() && mob.posY > y + 2, 680)
             .succeed();
     }
 

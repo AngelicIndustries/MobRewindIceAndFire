@@ -4,12 +4,19 @@ import java.util.EnumSet;
 import java.util.function.Predicate;
 
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityXPOrb;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 
 import industries.angelic.behavioral.compat.modern.Flag;
 import industries.angelic.behavioral.compat.modern.ModernGoal;
-import industries.angelic.behavioral.compat.modern.RandomPos;
 import industries.angelic.behavioral.compat.modern.goal.TargetGoals;
+import industries.angelic.behavioral.compat.modern.goal.TemptGoal;
+import industries.angelic.behavioral.entity.nav.NavProfile;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 
 /** What the mounts have in common when nobody rides them. */
 final class MountGoals {
@@ -133,6 +140,10 @@ final class MountGoals {
                     mob.resetInLove();
                     mate.resetInLove();
                     mob.worldObj.setEntityState(mob, (byte) 18);
+                    if (mob.worldObj.getGameRules()
+                        .getGameRuleBooleanValue("doMobLoot"))
+                        mob.worldObj.spawnEntityInWorld(
+                            new EntityXPOrb(mob.worldObj, mob.posX, mob.posY, mob.posZ, 1 + random().nextInt(7)));
                     return;
                 }
             }
@@ -190,16 +201,83 @@ final class MountGoals {
 
         @Override
         public void tick() {
-            if (!mob.airborne() || orbits()) return;
+            if (!mob.airborne()) return;
             if (mob.ticksExisted >= until && !mob.isInWater()) {
                 descend();
                 return;
             }
+            if (orbits()) return;
             if (moveControl().hasWanted() && !mob.isCollidedHorizontally && mob.ticksExisted < turn) return;
             turn = mob.ticksExisted + 25 + random().nextInt(40);
-            Vec3 look = mob.getLook(0);
-            Vec3 spot = RandomPos.hover(mob, 8, 4, look.xCoord, look.zCoord, (float) Math.PI, 5, 2);
-            if (spot != null) go(spot.xCoord, spot.yCoord, spot.zCoord, speed);
+            double way = Math.toRadians(mob.renderYawOffset) + random().nextFloat() * 2 - 1,
+                far = 12 + random().nextInt(20), x = mob.posX - far * Math.sin(way), z = mob.posZ + far * Math.cos(way);
+            int column = MathHelper.floor_double(x), row = MathHelper.floor_double(z);
+            if (!mob.worldObj.blockExists(column, 64, row)) return;
+            // Up to 16 blocks over the ground it climbs.
+            double y = mob.posY + random().nextInt(16)
+                + (mob.posY - mob.worldObj.getHeightValue(column, row) > 16 ? -8 : 1);
+            if (mob.worldObj.rayTraceBlocks(
+                Vec3.createVectorHelper(mob.posX, mob.posY + mob.getEyeHeight(), mob.posZ),
+                Vec3.createVectorHelper(x, y, z)) == null) go(x, y, z, speed);
+        }
+    }
+
+    /** Follows whoever holds something it likes. */
+    static final class Tempt<E extends Mount> extends TemptGoal<E> {
+
+        Tempt(String path, NavProfile nav, double speed) {
+            super(path, nav, speed, item -> false, false);
+        }
+
+        @Override
+        protected boolean shouldFollow(EntityPlayer player) {
+            ItemStack held = player.getHeldItem();
+            return CreatureConfig.lures && held != null && mob.likes(held) && mob.canEntityBeSeen(player);
+        }
+    }
+
+    /** Picks up what heals it from the ground. */
+    static final class Snack<E extends Companion> extends ModernGoal<E> {
+
+        private final float health;
+
+        Snack(String path, float health) {
+            super(path, Mount.NAV);
+            this.health = health;
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            return CreatureConfig.eatsDrops && !mob.isSitting()
+                && mob.riddenByEntity == null
+                && !(mob instanceof Mount m && m.airborne())
+                && mob.food() != null;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void stop() {
+            navigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            EntityItem item = mob.food();
+            if (item == null) return;
+            if (mob.getDistanceSqToEntity(item) > 2 + mob.width * mob.width * .25) {
+                navigation().moveTo(item, 1);
+                return;
+            }
+            navigation().stop();
+            mob.eat(item);
+            mob.heal(health);
+            mob.actor()
+                .offer(Actor.ANIMATION_EAT);
         }
     }
 

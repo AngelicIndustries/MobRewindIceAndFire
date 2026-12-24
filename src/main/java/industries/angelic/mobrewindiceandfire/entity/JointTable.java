@@ -36,14 +36,32 @@ public class JointTable {
         public final List<float[]> cubes = new ArrayList<>();
         public float rotationPointX, rotationPointY, rotationPointZ, rotateAngleX, rotateAngleY, rotateAngleZ;
         private final float[] rest = new float[6];
+        // The names the original's animation code uses.
+        public float defaultRotationX, defaultRotationY, defaultRotationZ, defaultPositionX, defaultPositionY,
+            defaultPositionZ;
+        /** Written by the amphithere's animation, but Citadel never draws it. */
+        public float offsetZ;
+        public float scaleX = 1, scaleY = 1, scaleZ = 1;
+        public boolean scaleChildren, showModel = true;
         private final JointFrame frame = new JointFrame();
+        private JointFrame scaled;
 
         private Joint(int u, int v) {
             this.u = u;
             this.v = v;
         }
 
-        private void setPos(float x, float y, float z) {
+        public void setScale(float x, float y, float z) {
+            scaleX = x;
+            scaleY = y;
+            scaleZ = z;
+        }
+
+        public void setShouldScaleChildren(boolean value) {
+            scaleChildren = value;
+        }
+
+        public void setPos(float x, float y, float z) {
             rotationPointX = x;
             rotationPointY = y;
             rotationPointZ = z;
@@ -64,6 +82,17 @@ public class JointTable {
             rest[3] = rotateAngleX;
             rest[4] = rotateAngleY;
             rest[5] = rotateAngleZ;
+            defaultPositionX = rotationPointX;
+            defaultPositionY = rotationPointY;
+            defaultPositionZ = rotationPointZ;
+            defaultRotationX = rotateAngleX;
+            defaultRotationY = rotateAngleY;
+            defaultRotationZ = rotateAngleZ;
+        }
+
+        /** Of the resting pose: its place in 0 to 2, its angles in 3 to 5. */
+        float rest(int i) {
+            return rest[i];
         }
 
         private void reset() {
@@ -75,19 +104,27 @@ public class JointTable {
 
         private void place(JointFrame root) {
             frame.joint(
-                parent == null ? root : parent.frame,
+                parent == null ? root : parent.children(),
                 rotationPointX,
                 rotationPointY,
                 rotationPointZ,
                 rotateAngleX,
                 rotateAngleY,
                 rotateAngleZ);
+            if (scaleX != 1 || scaleY != 1 || scaleZ != 1) {
+                if (scaled == null) scaled = new JointFrame();
+                scaled.scale(frame, scaleX, scaleY, scaleZ);
+            } else scaled = null;
+        }
+
+        private JointFrame children() {
+            return scaleChildren && scaled != null ? scaled : frame;
         }
 
         void hit(HitPart part) {
             float[] c = cubes.get(0);
             double dx = c[3] * .5, dy = c[4] * .5, dz = c[5] * .5;
-            frame.box(part, c[0] + dx, c[1] + dy, c[2] + dz, dx + .55, dy + .55, dz + .55);
+            (scaled == null ? frame : scaled).box(part, c[0] + dx, c[1] + dy, c[2] + dz, dx + .55, dy + .55, dz + .55);
         }
     }
 

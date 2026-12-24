@@ -14,13 +14,15 @@ import io.netty.buffer.ByteBuf;
 
 public final class RideKeys implements IMessage {
 
-    private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("mr_iaf_ride");
+    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel("mr_iaf_ride");
     private byte direction;
 
     public RideKeys() {}
 
     public static void register() {
         CHANNEL.registerMessage(Handler.class, RideKeys.class, 0, Side.SERVER);
+        CHANNEL.registerMessage(Frozen.Handler.class, Frozen.Sync.class, 10, Side.CLIENT);
+        MyrmexNet.register(CHANNEL);
     }
 
     public static void send(int value) {
@@ -48,9 +50,14 @@ public final class RideKeys implements IMessage {
                 && baby.ridingEntity == p
                 && baby.owns(p)) baby.dismountShoulder();
             if (msg.direction >= 4 && msg.direction <= 7
-                && p.ridingEntity instanceof EntityIafDragon dragon
+                && p.ridingEntity instanceof Mount dragon
                 && dragon.riddenByEntity == p
                 && dragon.owns(p)) dragon.attackCommand(msg.direction - 4);
+            // The same with a bit for sprinting, which 1.7.10 doesn't send from a mount.
+            if (msg.direction >= 16 && msg.direction <= 23
+                && p.ridingEntity instanceof Mount dragon
+                && dragon.riddenByEntity == p
+                && dragon.owns(p)) dragon.attackCommand(msg.direction - 16);
             if (msg.direction >= -1 && msg.direction <= 1
                 && p.ridingEntity instanceof Mount mount
                 && mount.riddenByEntity == p) mount.verticalCommand(msg.direction);

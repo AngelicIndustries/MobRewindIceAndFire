@@ -28,7 +28,7 @@ public class HitPart extends EntityDragonPart implements JointFrame.Box {
         default boolean attackEntityFromPart(EntityDragonPart part, DamageSource source, float damage) {
             return part instanceof HitPart hit && hit.active
                 && hit.entityDragonObj == this
-                && ((Entity) this).attackEntityFrom(source, damage);
+                && ((Entity) this).attackEntityFrom(source, damage * hit.harm);
         }
     }
 
@@ -52,6 +52,8 @@ public class HitPart extends EntityDragonPart implements JointFrame.Box {
 
     final Entity owner;
     boolean active;
+    /** How much of the damage it passes on. */
+    float harm = 1;
 
     HitPart(IEntityMultiPart parent, String name) {
         super(parent, name, .1F, .1F);
@@ -85,6 +87,16 @@ public class HitPart extends EntityDragonPart implements JointFrame.Box {
     @Override
     public ItemStack getPickedResult(MovingObjectPosition hit) {
         return owner.getPickedResult(hit);
+    }
+
+    void shift(double x, double y, double z) {
+        prevPosX = lastTickPosX = posX;
+        prevPosY = lastTickPosY = posY;
+        prevPosZ = lastTickPosZ = posZ;
+        posX += x;
+        posY += y;
+        posZ += z;
+        boundingBox.offset(x, y, z);
     }
 
     @Override

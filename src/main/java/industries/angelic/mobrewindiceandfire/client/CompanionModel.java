@@ -21,14 +21,10 @@ final class CompanionModel extends CitadelRig {
     public void setupAnim(EntityLivingBase living, float stride, float amount, float age, float yaw, float pitch) {
         pose.setupAnim(living, stride, amount, age, yaw, pitch);
         apply(pose);
-        if (living instanceof industries.angelic.mobrewindiceandfire.entity.EntityTroll
-            || living instanceof industries.angelic.mobrewindiceandfire.entity.EntityTrollStatue)
-            part("log1").showModel = living instanceof industries.angelic.mobrewindiceandfire.entity.EntityTroll;
     }
 
-    void pixie(float age, boolean sitting, boolean holding) {
-        pose.resetToDefaultPose();
-        pose.pixie(age, sitting, holding);
+    void pixie(float age, boolean sitting) {
+        pose.pixie(age, sitting);
         apply(pose);
     }
 }

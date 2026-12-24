@@ -161,7 +161,9 @@ public final class DragonFlightGameTests {
 
     @GameTest(description = "the hit parts of a resting body follow it when it moves")
     public static void restingPartsFollow(TestContext t) {
-        EntityTrollStatue statue = t.spawn(EntityTrollStatue::new, -6, 0);
+        // Parts are placed on every other tick, by the entity's number: one of these two is moved in between.
+        EntityTrollStatue statue = t.spawn(EntityTrollStatue::new, -6, 0),
+            other = t.spawn(EntityTrollStatue::new, -10, 0);
         EntityIafDragon d = dragon(t, 62);
         d.setPosition(t.x(6), t.y(0), t.z(0));
         d.setSitting(true);
@@ -173,11 +175,13 @@ public final class DragonFlightGameTests {
                 before[0] = head.posZ;
                 before[1] = neck.posZ;
                 statue.setPosition(statue.posX, statue.posY, statue.posZ + 3);
+                other.setPosition(other.posX, other.posY, other.posZ + 3);
                 d.setPosition(d.posX, d.posY, d.posZ + 3);
             })
             .waitTicks(2)
             .then(() -> {
                 t.check(Math.abs(head.posZ - before[0] - 3) < .01, "statue left its head behind");
+                t.check(Math.abs(other.getParts()[0].posZ - head.posZ) < .01, "the other left its head behind");
                 t.check(Math.abs(neck.posZ - before[1] - 3) < .5, "dragon left its neck behind");
             })
             .succeed();

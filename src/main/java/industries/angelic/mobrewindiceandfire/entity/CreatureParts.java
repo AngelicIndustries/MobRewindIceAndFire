@@ -109,7 +109,12 @@ final class CreatureParts {
         if (clearance != null) clearance.turn(mob);
         boolean resting = rest.kept(mob, 0);
         if (bounds != null && (resting && mob instanceof EntityTrollStatue || RestPose.skips(mob, resting))) return;
+        pose(mob);
+    }
+
+    private void pose(net.minecraft.entity.EntityLiving mob) {
         project(mob);
+        rest.placed(mob, 0);
         // One union per pose lets unrelated movement queries skip the entire rig.
         if (bounds == null) bounds = parts[0].boundingBox.copy();
         else bounds.setBB(parts[0].boundingBox);
@@ -126,6 +131,37 @@ final class CreatureParts {
         if (clearance != null) clearance.remember(mob);
     }
 
+    private double atX, atY, atZ;
+    private float yaw;
+    private int posed;
+
+    /**
+     * For crowds on the server: poses the boxes only every fourth tick, and in between moves them along with the mob. A
+     * step's worth of leg swing makes no difference to what a blow hits.
+     */
+    void follow(net.minecraft.entity.EntityLiving mob) {
+        if (clearance != null) {
+            place(mob);
+            return;
+        }
+        posed++;
+        if (bounds == null || posed >= 4 || Math.abs(MathHelper.wrapAngleTo180_float(mob.renderYawOffset - yaw)) > 10) {
+            // Spread a colony spawned at once over the ticks.
+            posed = bounds == null ? mob.getEntityId() % 4 : 0;
+            yaw = mob.renderYawOffset;
+            pose(mob);
+        } else {
+            double x = mob.posX - atX, y = mob.posY - atY, z = mob.posZ - atZ;
+            if (x != 0 || y != 0 || z != 0) {
+                for (HitPart part : parts) if (part.active) part.shift(x, y, z);
+                bounds.offset(x, y, z);
+            }
+        }
+        atX = mob.posX;
+        atY = mob.posY;
+        atZ = mob.posZ;
+    }
+
     private void project(EntityLivingBase mob) {
         if (mob instanceof EntityDreadHorse) {
             horse(mob);
@@ -140,7 +176,7 @@ final class CreatureParts {
             size *= m.stage() == 0 ? .5F : 2F / 3;
         } else if (mob instanceof EntityDread d) size *= d.size();
         else if (mob.isChild()) {
-            size *= .5F;
+            size = CreaturePose.scale(mob, size);
             if (mob instanceof EntityCockatrice) type = "CockatriceChick";
         }
         CreaturePose pose = POSES.get()

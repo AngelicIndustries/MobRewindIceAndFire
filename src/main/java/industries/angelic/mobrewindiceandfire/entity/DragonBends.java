@@ -20,7 +20,8 @@ final class DragonBends implements JointFrame.Box {
 
     private EntityIafDragon dragon;
     private boolean blocked, probing;
-    private AxisAlignedBB obstacle;
+    private AxisAlignedBB obstacle, around;
+    private final JointFrame.Box surround = this::surround;
     private int nextRecovery, nextTailCheck, restYaw;
 
     boolean wedged() {
@@ -95,7 +96,7 @@ final class DragonBends implements JointFrame.Box {
         boolean found = false;
         for (int i = 1; i <= steps; i++) {
             float heading = start + turn * i / steps;
-            root.root(dragon, heading, dragon.renderScale(), 0, 0);
+            root.root(dragon, heading, dragon.renderScale(), Math.toRadians(dragon.lean(1)), 0);
             body(model);
             blocked = false;
             model.bone("BodyUpper")
@@ -159,7 +160,7 @@ final class DragonBends implements JointFrame.Box {
         probing = true;
         dragon = d;
         try {
-            root.root(d, pose.yaw, d.renderScale(), 0, 0);
+            root.root(d, pose.yaw, d.renderScale(), Math.toRadians(d.lean(1)), 0);
             root.translate(pose.x - d.posX, pose.y - d.posY, pose.z - d.posZ);
             body(model);
             blocked = false;
@@ -201,7 +202,7 @@ final class DragonBends implements JointFrame.Box {
     }
 
     private boolean fitAt(BodyPose model, float heading, boolean actual) {
-        root.root(dragon, heading, dragon.renderScale(), 0, 0);
+        root.root(dragon, heading, dragon.renderScale(), Math.toRadians(dragon.lean(1)), 0);
         body(model);
         int front = fit(model.neckChain, NECK, previous, actual);
         if (front < 0 && !actual) return false;
@@ -314,34 +315,62 @@ final class DragonBends implements JointFrame.Box {
 
     private boolean clear(Bone[] chain, float[] weights, int yaw, int pitch) {
         blocked = false;
+        // One look around a small dragon's whole neck or tail mostly finds nothing in its way.
+        boolean small = dragon.renderScale() < 1;
+        if (small) {
+            around = null;
+            for (int i = 0; i < chain.length; i++) {
+                frame(chain[i], i, weights, yaw, pitch);
+                chain[i].bounds(surround);
+            }
+            if (!blocked && dragon.worldObj.func_147461_a(around)
+                .isEmpty()) return true;
+            blocked = false;
+        }
         for (int i = 0; i < chain.length; i++) {
             Bone b = chain[i];
-            float weight = i < weights.length ? weights[i] * DEG : 0;
-            b.frame(root, pitch * weight, yaw * weight);
+            if (!small) frame(b, i, weights, yaw, pitch);
             b.bounds(this);
             if (blocked) return false;
         }
         return true;
     }
 
-    @Override
-    public void bounds(double x, double y, double z, double rx, double ry, double rz) {
+    private void frame(Bone b, int i, float[] weights, int yaw, int pitch) {
+        float weight = i < weights.length ? weights[i] * DEG : 0;
+        b.frame(root, pitch * weight, yaw * weight);
+    }
+
+    private void surround(double x, double y, double z, double rx, double ry, double rz) {
+        AxisAlignedBB box = room(x, y, z, rx, ry, rz);
+        if (box == null) blocked = true;
+        else around = around == null ? box : around.func_111270_a(box);
+    }
+
+    /** What a part takes up, or null if the floor hides it. */
+    private AxisAlignedBB room(double x, double y, double z, double rx, double ry, double rz) {
         // Test actual collision shapes, including thin panes. Leave a margin for interpolation.
         double margin = probing ? .2 : .12;
         // In flight, check below the feet too. A low tail can sweep over a ledge.
         double bottom = y - ry - margin;
         if (dragon.onGround && Float.isNaN(start)) bottom = Math.max(bottom, dragon.posY + .01);
-        if (bottom >= y + ry) {
-            blocked = true;
-            return;
-        }
-        AxisAlignedBB box = AxisAlignedBB.getBoundingBox(
+        if (bottom >= y + ry) return null;
+        return AxisAlignedBB.getBoundingBox(
             x - rx - margin,
             bottom,
             z - rz - margin,
             x + rx + margin,
             y + ry + margin,
             z + rz + margin);
+    }
+
+    @Override
+    public void bounds(double x, double y, double z, double rx, double ry, double rz) {
+        AxisAlignedBB box = room(x, y, z, rx, ry, rz);
+        if (box == null) {
+            blocked = true;
+            return;
+        }
         // Nearby trial angles often hit the same block. Reuse its shape for this pose only.
         if (obstacle != null && obstacle.intersectsWith(box)) {
             blocked = true;

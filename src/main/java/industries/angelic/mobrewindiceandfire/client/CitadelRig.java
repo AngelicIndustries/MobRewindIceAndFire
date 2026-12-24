@@ -51,6 +51,9 @@ class CitadelRig extends AdvancedEntityModel<EntityLivingBase> {
             box.rotateAngleX = b.rotateAngleX;
             box.rotateAngleY = b.rotateAngleY;
             box.rotateAngleZ = b.rotateAngleZ;
+            box.setScale(b.scaleX, b.scaleY, b.scaleZ);
+            box.setShouldScaleChildren(b.scaleChildren);
+            box.showModel = b.showModel;
         }
     }
 
@@ -58,6 +61,13 @@ class CitadelRig extends AdvancedEntityModel<EntityLivingBase> {
         AdvancedModelBox p = boxes.get(name);
         if (p == null) throw new IllegalStateException("Missing part " + name);
         return p;
+    }
+
+    /** The boxes from the root to one, in order. */
+    final List<AdvancedModelBox> chain(String name) {
+        List<AdvancedModelBox> list = new ArrayList<>();
+        for (AdvancedModelBox box = part(name); box != null; box = box.getParent()) list.add(0, box);
+        return list;
     }
 
     @Override

@@ -1,11 +1,16 @@
 package industries.angelic.mobrewindiceandfire.client;
 
+import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.entity.RenderLiving;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
+
+import com.github.alexthe666.citadel.client.model.AdvancedModelBox;
 
 import cpw.mods.fml.client.registry.RenderingRegistry;
 import industries.angelic.mobrewindiceandfire.entity.EntityMyrmex;
@@ -63,6 +68,35 @@ public final class MyrmexRenderer extends RenderLiving {
             shadowSize = m.width * .5F;
             GL11.glTranslatef(0, -Wingbeat.lift(m, partial), 0);
             GL11.glScalef(scale, scale, scale);
+            // Workers carry larvae and pupae crosswise.
+            if (m.ridingEntity != null && m.stage() < 2) GL11.glRotatef(90, 0, 1, 0);
         }
+    }
+
+    @Override
+    protected void renderEquippedItems(EntityLivingBase e, float partial) {
+        super.renderEquippedItems(e, partial);
+        ItemStack stack = e instanceof EntityMyrmex.Worker m && m.stage() == 2 ? m.getHeldItem() : null;
+        if (stack == null) return;
+        GL11.glPushMatrix();
+        // From the root down to the head, whatever joints the neck hangs on.
+        for (AdvancedModelBox box : adult.chain("HeadBase")) {
+            GL11.glTranslatef(box.rotationPointX / 16, box.rotationPointY / 16, box.rotationPointZ / 16);
+            GL11.glRotatef((float) Math.toDegrees(box.rotateAngleZ), 0, 0, 1);
+            GL11.glRotatef((float) Math.toDegrees(box.rotateAngleY), 0, 1, 0);
+            GL11.glRotatef((float) Math.toDegrees(box.rotateAngleX), 1, 0, 0);
+        }
+        boolean block = stack.getItem() instanceof ItemBlock && RenderBlocks.renderItemIn3d(
+            net.minecraft.block.Block.getBlockFromItem(stack.getItem())
+                .getRenderType());
+        GL11.glTranslatef(0, block ? .3F : .5F, block ? -1.15F : -1.3F);
+        GL11.glRotatef(160, 1, 0, 0);
+        GL11.glRotatef(180, 0, 1, 0);
+        float size = block ? .5F : .6F;
+        GL11.glScalef(size, size, size);
+        // Flat items hang from their lower left corner.
+        if (!block) GL11.glTranslatef(-.5F, -.4F, .03F);
+        renderManager.itemRenderer.renderItem(e, stack, 0);
+        GL11.glPopMatrix();
     }
 }

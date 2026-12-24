@@ -8,6 +8,8 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
+import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityDreadSkull extends EntityThrowable {
@@ -49,6 +51,11 @@ public final class EntityDreadSkull extends EntityThrowable {
             if (target != null
                 && (!target.isEntityAlive() || target instanceof EntityPlayer p && p.capabilities.disableDamage))
                 target = null;
+            // The player's last foe comes first, then the nearest monster.
+            if (target == null && getThrower() instanceof EntityPlayer p) {
+                EntityLivingBase foe = p.func_94060_bK();
+                if (foe != null && foe != p && foe.isEntityAlive()) target = foe;
+            }
             if (target == null && getThrower() instanceof EntityPlayer && ticksExisted % 4 == 0) {
                 double best = 100;
                 for (Object o : worldObj.getEntitiesWithinAABB(EntityLivingBase.class, boundingBox.expand(10, 6, 10))) {
@@ -66,7 +73,12 @@ public final class EntityDreadSkull extends EntityThrowable {
                 motionY += ((target.posY + target.height * .5 - posY) * f - motionY) * .29;
                 motionZ += ((target.posZ - posZ) * f - motionZ) * .29;
             }
-        } else worldObj.spawnParticle("snowshovel", posX, posY, posZ, 0, 0, 0);
+        } else for (int i = 0; i < 2; i++) MobRewindIceAndFire.proxy.effect(
+            CommonProxy.Effect.FROST,
+            this,
+            posX + (rand.nextDouble() - .5) * width,
+            posY + rand.nextDouble() * height,
+            posZ + (rand.nextDouble() - .5) * width);
         super.onUpdate();
     }
 

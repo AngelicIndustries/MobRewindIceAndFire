@@ -16,7 +16,7 @@ import industries.angelic.mobrewindiceandfire.entity.EntitySeaSerpent;
 
 public final class OceanEncounter implements IWorldGenerator {
 
-    static boolean nearSpawn(World w, int x, int z) {
+    public static boolean nearSpawn(World w, int x, int z) {
         ChunkCoordinates spawn = w.getSpawnPoint();
         double dx = x - spawn.posX, dz = z - spawn.posZ;
         return dx * dx + dz * dz < (double) Config.dangerDistance * Config.dangerDistance;

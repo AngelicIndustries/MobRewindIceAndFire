@@ -10,6 +10,7 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
+import industries.angelic.mobrewindiceandfire.DragonConfig;
 import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
 
@@ -34,11 +35,21 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
         return d.worldObj.spawnEntityInWorld(body);
     }
 
+    /** One that died long ago, picked down to the bones. */
+    public static boolean bones(World w, java.util.Random r, Element type, double x, double y, double z) {
+        EntityDragonRemains body = new EntityDragonRemains(w);
+        body.setLocationAndAngles(x, y, z, r.nextInt(360), 0);
+        int age = 10 + r.nextInt(100);
+        body.initialize(type.ordinal() * 4 + r.nextInt(4), age, age / 5 / 2, r.nextBoolean());
+        return w.spawnEntityInWorld(body);
+    }
+
     @Override
     protected void entityInit() {
         dataWatcher.addObject(20, 0);
         dataWatcher.addObject(21, 0);
         dataWatcher.addObject(22, 0);
+        dataWatcher.addObject(23, (byte) 0);
     }
 
     private void initialize(int color, int age, int taken, boolean female) {
@@ -46,6 +57,7 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
         dataWatcher.updateObject(21, MathHelper.clamp_int(age, 5, 125));
         dataWatcher.updateObject(22, MathHelper.clamp_int(taken, 0, limit()));
         this.female = female;
+        dataWatcher.updateObject(23, (byte) (female ? 0 : 1));
         positionParts();
     }
 
@@ -55,6 +67,10 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
 
     public int days() {
         return dataWatcher.getWatchableObjectInt(21);
+    }
+
+    public boolean male() {
+        return dataWatcher.getWatchableObjectByte(23) != 0;
     }
 
     public int taken() {
@@ -86,8 +102,9 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
         if (isDead || taken() >= limit() || !p.capabilities.allowEdit) return false;
         ItemStack held = p.getHeldItem();
         // The heart comes out by hand: a bottle would take its place.
-        if (held != null && (held.getItem() != Items.glass_bottle || skeleton() || taken() == limit() / 2 - 1))
-            return false;
+        if (held != null && (!DragonConfig.dropBlood || held.getItem() != Items.glass_bottle
+            || skeleton()
+            || taken() == limit() / 2 - 1)) return false;
         if (worldObj.isRemote) return true;
         int i = taken(), n = color() / 4;
         dataWatcher.updateObject(22, i + 1);
@@ -102,10 +119,10 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
             skull.stackTagCompound = new NBTTagCompound();
             skull.stackTagCompound.setInteger("Stage", stage());
             skull.stackTagCompound.setInteger("DragonAge", days());
-            entityDropItem(skull, .5F);
+            if (DragonConfig.dropSkull) entityDropItem(skull, .5F);
             setDead();
         } else if (i == limit() / 2 - 1) {
-            dropItem(DragonItems.heart[n], 1);
+            if (DragonConfig.dropHeart) dropItem(DragonItems.heart[n], 1);
             if (female && stage() > 3) dropItem(DragonItems.egg[n * 4 + rand.nextInt(4)], 1);
         } else if (i >= limit() / 2) dropItem(DragonItems.bone, 1 + rand.nextInt(1 + days() / 25));
         else {
@@ -151,7 +168,10 @@ public final class EntityDragonRemains extends Entity implements HitPart.Owner {
             moveEntity(0, motionY, 0);
             if (onGround) motionY = 0;
         }
-        if (!rest.kept(this, color() * 128 + days())) positionParts();
+        int look = color() * 128 + days();
+        if (rest.kept(this, look)) return;
+        positionParts();
+        rest.placed(this, look);
     }
 
     private void positionParts() {

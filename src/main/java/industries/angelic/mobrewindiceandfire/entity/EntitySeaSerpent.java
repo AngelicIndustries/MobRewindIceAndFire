@@ -3,6 +3,7 @@ package industries.angelic.mobrewindiceandfire.entity;
 import java.util.EnumSet;
 import java.util.Random;
 
+import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLivingBase;
@@ -17,6 +18,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
+import net.minecraftforge.common.IPlantable;
 
 import industries.angelic.behavioral.compat.modern.Flag;
 import industries.angelic.behavioral.compat.modern.ModernGoal;
@@ -30,6 +32,8 @@ import industries.angelic.behavioral.entity.Motor;
 import industries.angelic.behavioral.entity.body.Tail;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 
 public final class EntitySeaSerpent extends EntityCreature implements HitPart.Owner {
 
@@ -46,6 +50,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
                     .build(),
                 ModernGoals.<EntitySeaSerpent>goalSelector()
                     .add(1, "swim", SwimGoal::new)
+                    .add(1, "beached", BeachedGoal::new)
                     .build(),
                 ModernGoals.controls(serpent -> false, 0)))
         .motor((serpent, behavior) -> new Swim(serpent))
@@ -65,7 +70,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
     private float lastScale;
     private int jumpCooldown = 100, roarTime, nextLook, leap;
     private boolean leftWater;
-    private int bite, roar;
+    private int bite, roar, speech;
     public float swim, prevSwim, cycle, prevCycle;
 
     public EntitySeaSerpent(World world) {
@@ -123,6 +128,27 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         return roar;
     }
 
+    /** How far a call opens its jaw. */
+    public float speech(float partial) {
+        return speech == 0 || bite > 0 || roar > 0 ? 0
+            : Math.min(1, Math.min(speech - partial, 15 - speech + partial) / 5);
+    }
+
+    private void speak() {
+        if (!worldObj.isRemote && bite == 0 && roar == 0) worldObj.setEntityState(this, (byte) 48);
+    }
+
+    @Override
+    public void playLivingSound() {
+        super.playLivingSound();
+        speak();
+    }
+
+    @Override
+    public int getTotalArmorValue() {
+        return 3;
+    }
+
     public float[] bends(float partial) {
         return tail.bends(partial);
     }
@@ -147,8 +173,10 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         dataWatcher.updateObject(21, Float.isFinite(size) ? MathHelper.clamp_float(size, 1.5F, 9) : 2F);
         dataWatcher.updateObject(22, (byte) (elder ? 1 : 0));
         float strength = scale() * (elder ? 1.5F : 1);
-        getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(20 * strength);
-        getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(4 * strength);
+        getEntityAttribute(SharedMonsterAttributes.maxHealth)
+            .setBaseValue(Math.max(10, Config.serpentHealth * strength));
+        getEntityAttribute(SharedMonsterAttributes.attackDamage)
+            .setBaseValue(Math.max(4, Config.serpentAttack * strength));
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(Math.min(.25, .15 * strength));
         experienceValue = elder ? 30 : 15;
         resize();
@@ -189,6 +217,8 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         if (worldObj.isRemote) {
             if (bite > 0) bite--;
             if (roar > 0) roar--;
+            if (speech > 0) speech--;
+            if (isInWater()) bubble();
         }
         double speed = Math.sqrt(getDistanceSq(x, y, z));
         prevCycle = cycle;
@@ -199,6 +229,30 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         BodyPose.of("seaserpent")
             .place(this, segments, scale());
         clearance.remember(this);
+    }
+
+    private void bubble() {
+        for (int i = (int) scale(); i > 0; i--) {
+            double x = posX + (rand.nextFloat() * 2 - 1) * width, y = posY + .5 + rand.nextFloat() * height,
+                z = posZ + (rand.nextFloat() * 2 - 1) * width;
+            if (water(x, y, z)) worldObj.spawnParticle("bubble", x, y, z, 0, 0, 0);
+        }
+    }
+
+    /** Clears plants and leaves that stand around it. */
+    private void clearPlants() {
+        if (!Config.serpentGriefing || !worldObj.getGameRules()
+            .getGameRuleBooleanValue("mobGriefing")) return;
+        int x0 = MathHelper.floor_double(boundingBox.minX) - 2, x1 = MathHelper.floor_double(boundingBox.maxX) + 2;
+        int y0 = MathHelper.floor_double(boundingBox.minY) - 1, y1 = MathHelper.floor_double(boundingBox.maxY) + 2;
+        int z0 = MathHelper.floor_double(boundingBox.minZ) - 2, z1 = MathHelper.floor_double(boundingBox.maxZ) + 2;
+        if (!worldObj.checkChunksExist(x0, y0, z0, x1, y1, z1)) return;
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) {
+            Block b = worldObj.getBlock(x, y, z);
+            if ((b instanceof IPlantable || b.isLeaves(worldObj, x, y, z)) && !b.getMaterial()
+                .isLiquid() && industries.angelic.mobrewindiceandfire.api.GriefEvent.allows(this, x, y, z))
+                worldObj.func_147480_a(x, y, z, true);
+        }
     }
 
     @Override
@@ -236,10 +290,19 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
 
     @Override
     public boolean attackEntityFrom(DamageSource src, float damage) {
-        return src != DamageSource.inWall && src != DamageSource.drown
-            && src != DamageSource.fall
-            && src.getEntity() != this
-            && super.attackEntityFrom(src, damage);
+        if (src == DamageSource.inWall || src == DamageSource.drown
+            || src == DamageSource.fall
+            || src.getEntity() == this
+            || !super.attackEntityFrom(src, damage)) return false;
+        speak();
+        if (CreatureConfig.alarm && !worldObj.isRemote
+            && src.getEntity() instanceof EntityLivingBase attacker
+            && targetable(attacker))
+            for (Object o : worldObj.getEntitiesWithinAABB(EntitySeaSerpent.class, boundingBox.expand(64, 10, 64))) {
+                EntitySeaSerpent mate = (EntitySeaSerpent) o;
+                if (mate != this && mate.getAttackTarget() == null) mate.setRevengeTarget(attacker);
+            }
+        return true;
     }
 
     private boolean water(double x, double y, double z) {
@@ -307,6 +370,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
     public void handleHealthUpdate(byte status) {
         if (status == 49) bite = 15;
         else if (status == 50) roar = 40;
+        else if (status == 48) speech = 15;
         else if (status == 51) {
             for (int i = 0; i < 35 * scale(); i++) worldObj.spawnParticle(
                 "splash",
@@ -339,7 +403,14 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
 
     @Override
     public void onLivingUpdate() {
-        if (!worldObj.isRemote && isEntityAlive()) act();
+        if (!worldObj.isRemote && isEntityAlive()) {
+            if (worldObj.difficultySetting == EnumDifficulty.PEACEFUL) {
+                setDead();
+                return;
+            }
+            act();
+            if (ticksExisted % 5 == 0) clearPlants();
+        }
         super.onLivingUpdate();
     }
 
@@ -522,7 +593,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
             if (surface && !turning
                 && mob.jumpCooldown == 0
                 && off < 20
-                && (nearSurface && mob.getDistanceSqToEntity(target) < 144 || !visible && random().nextInt(60) == 0)
+                && (nearSurface && mob.getDistanceSqToEntity(target) < 300 || !visible && random().nextInt(60) == 0)
                 && wet
                 && mob.clear(dx, dz, 16, middle)
                 && mob.worldObj.isAirBlock(
@@ -543,7 +614,7 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
         }
 
         private void breach(double dx, double dz) {
-            mob.jumpCooldown = 100 + random().nextInt(100);
+            mob.jumpCooldown = mob.getAttackTarget() == null ? 100 + random().nextInt(100) : 32 + random().nextInt(32);
             mob.leap = 60;
             mob.leftWater = false;
             mob.dataWatcher.updateObject(23, (byte) 1);
@@ -565,6 +636,58 @@ public final class EntitySeaSerpent extends EntityCreature implements HitPart.Ow
             if (surface && !rising && mob.posY > floor + .3 && mob.boundingBox.maxY > ceiling) return -2;
             double low = floor + mob.height * .5 + .12, high = ceiling - mob.height * .5 - (rising ? .05 : .65);
             return Math.max(low, Math.min(rising ? middle + 2 : depth, high)) - middle;
+        }
+    }
+
+    /** Stranded, it throws itself toward water nearby. */
+    private static final class BeachedGoal extends ModernGoal<EntitySeaSerpent> {
+
+        private int nextLook, nextFlop;
+        private double x, z;
+
+        BeachedGoal(String path) {
+            super(path, NAV);
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (mob.isInWater() || mob.leap > 0 || !mob.onGround || mob.ticksExisted < nextLook) return false;
+            nextLook = mob.ticksExisted + 10;
+            for (int i = 0; i < 15; i++) {
+                double a = mob.posX + random().nextInt(33) - 16, c = mob.posZ + random().nextInt(33) - 16;
+                for (int down = -2; down < 6; down++) if (mob.water(a, mob.posY - down, c)) {
+                    x = a;
+                    z = c;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return !mob.isInWater() && mob.ticksExisted < nextLook + 100;
+        }
+
+        @Override
+        public void stop() {
+            moveControl().stop();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            if (!mob.onGround || mob.ticksExisted < nextFlop) return;
+            nextFlop = mob.ticksExisted + 12;
+            double dx = x - mob.posX, dz = z - mob.posZ, far = Math.max(1, Math.hypot(dx, dz));
+            mob.rotationYaw = Angles
+                .approach(mob.rotationYaw, (float) Math.toDegrees(Math.atan2(-dx, dz)), 5 * mob.turnLimit());
+            moveControl().launch(.6 * dx / far, .42, .6 * dz / far);
         }
     }
 

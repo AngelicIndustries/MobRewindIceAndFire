@@ -8,6 +8,7 @@ import com.github.alexthe666.citadel.client.model.AdvancedModelBox;
 import com.github.alexthe666.citadel.client.model.TabulaModel;
 
 import industries.angelic.mobrewindiceandfire.entity.BodyPose;
+import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
 
 final class TabulaPoses extends TabulaModel {
 
@@ -31,5 +32,6 @@ final class TabulaPoses extends TabulaModel {
             cube.rotateAngleY = v[4];
             cube.rotateAngleZ = v[5];
         }
+        if (entity instanceof EntityIafDragon d) DragonLegs.apply(this, d, age - d.ticksExisted);
     }
 }

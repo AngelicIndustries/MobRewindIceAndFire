@@ -1,6 +1,5 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
-import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.entity.player.EntityPlayer;
@@ -19,23 +18,12 @@ public final class FlyerGameTests {
 
     private FlyerGameTests() {}
 
-    private static void steady(TestContext t, EntityLiving mob) {
-        t.always(
-            "its brain runs",
-            () -> !t.brain(mob)
-                .hasFailed());
-        t.always(
-            "nothing but its motor turns it",
-            () -> t.brain(mob)
-                .foreignWrites() == 0);
-    }
-
     @GameTest(timeout = 400, description = "a stymphalian bird takes off and hits a player with its feathers")
     public static void birdShedsFeathers(TestContext t) {
         TestPlayer prey = t.player("Prey", 0, 9)
             .undying();
         EntityStymphalianBird bird = t.spawn(EntityStymphalianBird::new, 0, 0);
-        steady(t, bird);
+        BeastGameTests.steady(t, bird);
         t.sequence()
             .waitUntil("it takes off", bird::isFlying, 200)
             .waitUntil("it hits the player", prey::wasHurt, 180)
@@ -45,7 +33,7 @@ public final class FlyerGameTests {
     @GameTest(timeout = 700, description = "a bird left alone flies about and lands again")
     public static void birdFliesAndLands(TestContext t) {
         EntityStymphalianBird bird = t.spawnAt(EntityStymphalianBird::new, 0, 6, 0, false);
-        steady(t, bird);
+        BeastGameTests.steady(t, bird);
         double x = bird.posX, z = bird.posZ;
         bird.setFlying(true);
         t.sequence()
@@ -61,7 +49,7 @@ public final class FlyerGameTests {
             .entity();
         EntityStymphalianBird dies = t.spawn(EntityStymphalianBird::new, 0, 0);
         EntityStymphalianBird mate = t.spawn(EntityStymphalianBird::new, 3, 0);
-        steady(t, mate);
+        BeastGameTests.steady(t, mate);
         t.sequence()
             .waitTicks(2)
             .then(() -> dies.attackEntityFrom(DamageSource.causePlayerDamage(victor), 1000))
@@ -83,7 +71,7 @@ public final class FlyerGameTests {
         TestPlayer prey = t.player("Haunted", 0, 8)
             .undying();
         EntityGhost ghost = t.spawn(EntityGhost::new, 0, 0);
-        steady(t, ghost);
+        BeastGameTests.steady(t, ghost);
         t.sequence()
             .waitUntil("it strikes", prey::wasHurt, 450)
             .succeed();
@@ -94,7 +82,7 @@ public final class FlyerGameTests {
         t.player("Watcher", 0, 6)
             .undying();
         EntityGhost ghost = t.spawn(EntityGhost::new, 0, 0);
-        steady(t, ghost);
+        BeastGameTests.steady(t, ghost);
         double[] at = new double[2];
         t.sequence()
             .waitUntil("it fades", () -> ghost.fade() > 30, 60)
@@ -113,7 +101,7 @@ public final class FlyerGameTests {
         EntityPlayer owner = t.player("Owner", 0, 9)
             .entity();
         EntityPixie pixie = t.spawn(EntityPixie::new, 0, 0);
-        steady(t, pixie);
+        BeastGameTests.steady(t, pixie);
         pixie.tame(owner);
         t.sequence()
             .waitUntil("it comes", () -> pixie.getDistanceSqToEntity(owner) < 17, 380)
@@ -123,7 +111,7 @@ public final class FlyerGameTests {
     @GameTest(timeout = 300, description = "a pixie flutters about above the ground")
     public static void pixieFlutters(TestContext t) {
         EntityPixie pixie = t.spawn(EntityPixie::new, 0, 0);
-        steady(t, pixie);
+        BeastGameTests.steady(t, pixie);
         double x = pixie.posX, z = pixie.posZ;
         t.sequence()
             .waitUntil("it goes somewhere", () -> pixie.getDistance(x, pixie.posY, z) > 2 && pixie.posY > t.y(.5), 280)
@@ -133,7 +121,7 @@ public final class FlyerGameTests {
     @GameTest(timeout = 900, description = "a hippogryph left alone flies about and lands again")
     public static void hippogryphFliesAndLands(TestContext t) {
         EntityHippogryph mob = t.spawn(EntityHippogryph::new, 0, 0);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         t.sequence()
             .waitTicks(2)
             .then(() -> mob.fly(true))
@@ -146,7 +134,7 @@ public final class FlyerGameTests {
     public static void hippogryphHunts(TestContext t) {
         EntityHippogryph mob = t.spawn(EntityHippogryph::new, 0, 0);
         EntityPig pig = t.spawn(EntityPig::new, 0, 9);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         t.sequence()
             .waitTicks(2)
             .then(() -> mob.setAttackTarget(pig))
@@ -154,27 +142,31 @@ public final class FlyerGameTests {
             .succeed();
     }
 
-    @GameTest(timeout = 500, description = "an amphithere told to follow flies to its owner")
+    @GameTest(timeout = 500, description = "an amphithere told to follow goes to its owner on foot or in the air")
     public static void amphithereFollows(TestContext t) {
         EntityPlayer owner = t.player("Owner", 0, 3)
             .entity();
         EntityAmphithere mob = t.spawn(EntityAmphithere::new, 0, 0);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         mob.tame(owner);
         owner.setSneaking(true);
         mob.interact(owner);
         mob.interact(owner);
         owner.setPosition(t.x(0), t.y(0), t.z(16));
         t.sequence()
-            .waitUntil("it takes off", mob::airborne, 60)
-            .waitUntil("it comes", () -> mob.getDistanceSqToEntity(owner) < 20, 200)
+            .waitUntil("it comes on foot", () -> mob.getDistanceSqToEntity(owner) < 20, 200)
+            .then(() -> {
+                mob.fly(true);
+                owner.setPosition(t.x(0), t.y(0), t.z(-14));
+            })
+            .waitUntil("it comes through the air", () -> mob.getDistanceSqToEntity(owner) < 120, 200)
             .succeed();
     }
 
     @GameTest(timeout = 300, description = "a wild amphithere shot in the air comes down")
     public static void amphithereShotDown(TestContext t) {
         EntityAmphithere mob = t.spawnAt(EntityAmphithere::new, 0, 12, 0, false);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         mob.fly(true);
         t.sequence()
             .waitTicks(10)
@@ -186,7 +178,7 @@ public final class FlyerGameTests {
             .succeed();
     }
 
-    @GameTest(timeout = 400, description = "a tame dragon goes for a zombie")
+    @GameTest(timeout = 400, description = "a tame dragon goes for the zombie its owner hits")
     public static void dragonHuntsMonsters(TestContext t) {
         EntityIafDragon mob = t.spawn(EntityIafDragon.FireDragon::new, 0, -6);
         mob.growTo(35, true);
@@ -197,8 +189,17 @@ public final class FlyerGameTests {
             "its brain runs",
             () -> !t.brain(mob)
                 .hasFailed());
+        TestPlayer owner = t.player("Hunter", 2, 6)
+            .undying();
+        mob.tame(owner.entity());
+        float[] left = new float[1];
         t.sequence()
-            .waitUntil("it hurts the zombie", () -> zombie.getHealth() < zombie.getMaxHealth(), 350)
+            .waitTicks(5)
+            .then(() -> {
+                owner.attack(zombie);
+                left[0] = zombie.getHealth();
+            })
+            .waitUntil("it hurts the zombie", () -> zombie.getHealth() < left[0], 330)
             .succeed();
     }
 
@@ -206,7 +207,7 @@ public final class FlyerGameTests {
     public static void hippocampusSwims(TestContext t) {
         t.fill(-8, 0, -8, 8, 5, 8, Blocks.water);
         EntityHippocampus mob = t.spawnAt(EntityHippocampus::new, 0, 2, 0, false);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         double x = mob.posX, z = mob.posZ;
         t.sequence()
             .waitUntil("it goes somewhere", () -> mob.getDistance(x, mob.posY, z) > 3 && mob.isInWater(), 280)
@@ -220,7 +221,7 @@ public final class FlyerGameTests {
         EntityPlayer p = prey.entity();
         p.rotationYaw = p.rotationYawHead = 180;
         EntityCockatrice mob = t.spawn(EntityCockatrice::new, 0, 0);
-        steady(t, mob);
+        BeastGameTests.steady(t, mob);
         t.sequence()
             .waitUntil("it stares", () -> mob.gazeTarget() == p.getEntityId(), 200)
             .then(() -> t.check(p.isPotionActive(Potion.wither), "the stare does nothing"))
