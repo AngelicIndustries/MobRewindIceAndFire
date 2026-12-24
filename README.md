@@ -2,6 +2,8 @@
 
 An unofficial backport of selected Ice and Fire creatures to Forge 1.7.10.
 
+![logo](images/logo_small.png)
+
 [![hub](images/badges/github.png)](https://github.com/JackOfNoneTrades/MobRewindIceAndFire/releases)
 ![forge](images/badges/forge.png)
 [![cord](images/badges/cord.png)](https://discord.gg/xAWCqGrguG)

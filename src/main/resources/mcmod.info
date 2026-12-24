@@ -10,6 +10,7 @@
 		"updateUrl": "",
 		"authorList": ["Angelic Industries"],
 		"credits": "Ice and Fire by AlexModGuy, Raptorfarian and contributors",
+		"logoFile": "assets/${modId}/logo.png",
 		"screenshots": [],
 		"parent": "",
 		"requiredMods": ["angellib", "behavioral", "salamander", "depensurer", "gtnhlib"],
