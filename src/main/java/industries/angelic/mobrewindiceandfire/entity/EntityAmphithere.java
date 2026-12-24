@@ -25,6 +25,7 @@ import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
+import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.Habitat;
 
 public final class EntityAmphithere extends Mount {
@@ -121,6 +122,11 @@ public final class EntityAmphithere extends Mount {
         baby.setGrowingAge(-24000);
         baby.setLocationAndAngles(posX, posY, posZ, rotationYaw, 0);
         worldObj.spawnEntityInWorld(baby);
+    }
+
+    @Override
+    protected float mostRoll() {
+        return !CreatureConfig.roll ? 0 : riddenByEntity == null ? 70 : 40;
     }
 
     @Override

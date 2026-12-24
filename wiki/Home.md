@@ -312,7 +312,7 @@ Four more sections switch single things:
   `myrmexHives`, `pixieVillages`, `scribeHouses`.
 * `features`: materials (`silver`, `copper`, `sapphire`, `coinPiles`, `lilies`, `podiums`, `chains`), `scribes`,
   `achievements`, `creativeTabs`, weapon effects, Myrmex habits, each dragon attack and habit, and creature
-  habits (`mountsFollowFood`, `mountsHeal`, `petsEatDrops`, `birdFlocks`, `pixiesMoveIn`, `pixieDustHoppers`,
+  habits (`mountsFollowFood`, `mountsHeal`, `amphithereRoll`, `petsEatDrops`, `birdFlocks`, `pixiesMoveIn`, `pixieDustHoppers`,
   `cockatricesMeetEyes`, `trollsTurnToStone`, `ghostsFadeByDay`, `hydraRegrowth`, `seaSerpentAlarm`,
   `dreadLichSummons`, `dreadThrallArmor`).
 * `items`: every item and block by name. One that is off has no recipe, use, drop or loot, and is hidden from

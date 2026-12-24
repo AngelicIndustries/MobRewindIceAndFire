@@ -32,6 +32,7 @@ final class TabulaPoses extends TabulaModel {
             cube.rotateAngleY = v[4];
             cube.rotateAngleZ = v[5];
         }
+        if (entity instanceof EntityIafDragon d) getCube("BodyUpper").rotateAngleZ += d.roll(age - d.ticksExisted);
         if (entity instanceof EntityIafDragon d) DragonLegs.apply(this, d, age - d.ticksExisted);
     }
 }

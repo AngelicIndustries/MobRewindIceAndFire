@@ -10,8 +10,8 @@ public final class DragonConfig {
     public static double health, damage, dropChance, flightSpeed;
     public static final double[] elementDamage = new double[3];
     public static boolean charges, airAttacks, wingBlast, tailWhack, shakePrey, frozen, breathTerrain, reverts, roars,
-        glide, pitch, eatsItems, tempt, returnsHome, breathEffects, lavaSwimming, nests, partDamage, forgeByproducts,
-        dropSkull, dropHeart, dropBlood, dust, idleLook, epicRoar;
+        glide, pitch, roll, eatsItems, tempt, returnsHome, breathEffects, lavaSwimming, nests, partDamage,
+        forgeByproducts, dropSkull, dropHeart, dropBlood, dust, idleLook, epicRoar;
 
     private DragonConfig() {}
 
@@ -76,6 +76,7 @@ public final class DragonConfig {
         epicRoar = feature("dragonEpicRoar", "The longer, deeper roar.");
         glide = feature("dragonGlide", "Sprinting on a dragon runs or glides faster.");
         pitch = feature("dragonPitch", "Dragons tilt when they climb or dive.");
+        roll = feature("dragonRoll", "Dragons lean into their turns in the air.");
         eatsItems = feature("dragonsEatItems", "Hungry dragons eat food lying around.");
         tempt = feature("dragonsFollowStew", "Dragons follow players with their stew.");
         returnsHome = feature("dragonsReturnHome", "Dragons fly back to their home or roost to sleep.");

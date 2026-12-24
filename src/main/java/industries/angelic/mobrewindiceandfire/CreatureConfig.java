@@ -4,7 +4,7 @@ package industries.angelic.mobrewindiceandfire;
 public final class CreatureConfig {
 
     public static boolean lures, eatsDrops, heals, flocks, homes, dustHoppers, stareDown, stone, regrowth, alarm,
-        summons, thrallArmor, fades;
+        summons, thrallArmor, fades, roll;
 
     private CreatureConfig() {}
 
@@ -13,6 +13,7 @@ public final class CreatureConfig {
             "mountsFollowFood",
             Content.hippogryphs || Content.hippocampi,
             "Hippogryphs and hippocampi follow players with what they like.");
+        roll = Content.feature("amphithereRoll", Content.amphitheres, "Amphitheres lean into their turns in the air.");
         eatsDrops = Content.feature(
             "petsEatDrops",
             Content.amphitheres || Content.cockatrices,

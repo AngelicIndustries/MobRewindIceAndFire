@@ -3,6 +3,7 @@ package industries.angelic.mobrewindiceandfire.client;
 import net.minecraft.entity.EntityLivingBase;
 
 import industries.angelic.mobrewindiceandfire.entity.CreaturePose;
+import industries.angelic.mobrewindiceandfire.entity.EntityAmphithere;
 
 final class CompanionModel extends CitadelRig {
 
@@ -21,6 +22,8 @@ final class CompanionModel extends CitadelRig {
     public void setupAnim(EntityLivingBase living, float stride, float amount, float age, float yaw, float pitch) {
         pose.setupAnim(living, stride, amount, age, yaw, pitch);
         apply(pose);
+        if (living instanceof EntityAmphithere snake)
+            part("BodyUpper").rotateAngleZ += snake.roll(age - snake.ticksExisted);
     }
 
     void pixie(float age, boolean sitting) {

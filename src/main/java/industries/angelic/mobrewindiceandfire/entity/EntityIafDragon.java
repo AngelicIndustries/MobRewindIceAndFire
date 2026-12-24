@@ -267,6 +267,11 @@ public abstract class EntityIafDragon extends Mount {
         dataWatcher.updateObject(27, (float) at.zCoord);
     }
 
+    @Override
+    protected float mostRoll() {
+        return DragonConfig.roll && ridingEntity == null ? 55 : 0;
+    }
+
     /** Degrees its body leans as it climbs, below zero, or dives. */
     public float lean(float partial) {
         return prevPitch + partial * (pitch - prevPitch);

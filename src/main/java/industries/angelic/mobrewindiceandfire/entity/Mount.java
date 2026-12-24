@@ -49,6 +49,24 @@ public abstract class Mount extends Companion {
     int tookOff;
     private float flight, prevFlight, sitting, prevSitting;
 
+    private final Roll roll = new Roll();
+
+    /** Radians its body leans into a turn in the air. */
+    public float roll(float partial) {
+        return (float) Math.toRadians(roll.at(partial)) * flightPose(partial);
+    }
+
+    /** The furthest it rolls, in degrees. */
+    protected float mostRoll() {
+        return 0;
+    }
+
+    @Override
+    public void onUpdate() {
+        super.onUpdate();
+        if (worldObj.isRemote) roll.update(airborne() ? prevRotationYaw - rotationYaw : 0, mostRoll());
+    }
+
     public float flightPose(float partial) {
         return prevFlight + (flight - prevFlight) * partial;
     }
