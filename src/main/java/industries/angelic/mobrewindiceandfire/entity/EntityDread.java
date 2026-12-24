@@ -38,6 +38,7 @@ import industries.angelic.behavioral.core.node.Nodes;
 import industries.angelic.behavioral.entity.Behavior;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
+import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
@@ -100,12 +101,6 @@ public abstract class EntityDread extends Fiend {
                                 20,
                                 true,
                                 e -> true) {
-
-                                // The crowd in 64 blocks around would be too much to go through.
-                                @Override
-                                protected double getFollowDistance() {
-                                    return Math.min(32, super.getFollowDistance());
-                                }
 
                                 @Override
                                 protected boolean canAttack(EntityLivingBase prey) {
@@ -426,7 +421,8 @@ public abstract class EntityDread extends Fiend {
         setHealth(kind.hp);
         getEntityAttribute(SharedMonsterAttributes.attackDamage).setBaseValue(kind.damage);
         getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(kind.speed);
-        getEntityAttribute(SharedMonsterAttributes.followRange).setBaseValue(kind == Kind.SCUTTLER ? 12 : 64);
+        getEntityAttribute(SharedMonsterAttributes.followRange)
+            .setBaseValue(kind == Kind.SCUTTLER ? 12 : Config.dreadRange);
     }
 
     static boolean allied(Entity e) {

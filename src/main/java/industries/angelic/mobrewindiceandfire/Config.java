@@ -23,6 +23,7 @@ public final class Config {
 
     public static int amphithereWeight;
     public static boolean hippogryphsHunt, birdsHuntAnimals;
+    public static int dreadRange;
     public static int birdRange, birdFlockRange, birdHeight, birdFeatherDrop;
     public static float birdFeatherDamage, trollHealth, trollAttack, ghostHealth, ghostAttack, hydraHealth;
     public static float serpentHealth, serpentAttack, amphithereHealth, amphithereAttack, cockatriceHealth;
@@ -290,6 +291,13 @@ public final class Config {
             0,
             10000,
             "Strength of a shot feather, as of an arrow.");
+        dreadRange = c.getInt(
+            "dreadRange",
+            "creatures",
+            128,
+            8,
+            256,
+            "How far the Dread notice and chase, in blocks. Lower is cheaper. Scuttlers always use 12.");
         trollHealth = c.getFloat("trollHealth", "creatures", 50, 1, 10000, "Health of a troll.");
         trollAttack = c.getFloat("trollAttack", "creatures", 10, 0, 10000, "Attack damage of a troll.");
         ghostHealth = c.getFloat("ghostHealth", "creatures", 30, 1, 10000, "Health of a ghost.");

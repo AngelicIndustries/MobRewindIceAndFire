@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.monster.EntityZombie;
+import net.minecraft.entity.passive.EntityCow;
 import net.minecraft.entity.passive.EntitySheep;
 import net.minecraft.entity.passive.EntityWolf;
 import net.minecraft.entity.player.EntityPlayer;
@@ -17,6 +18,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.DamageSource;
 
+import industries.angelic.behavioral.gametest.CrowdCost;
 import industries.angelic.behavioral.gametest.GameTest;
 import industries.angelic.behavioral.gametest.TestContext;
 import industries.angelic.behavioral.gametest.TestPlayer;
@@ -558,6 +560,30 @@ public final class CreaturesGameTests {
         t.sequence()
             .waitTicks(30)
             .then(() -> t.check(troll.isEntityAlive(), "it turned to stone"))
+            .succeed();
+    }
+
+    @GameTest(timeout = CrowdCost.TIMEOUT)
+    public static void thrallCrowd(TestContext t) {
+        CrowdCost.check(t, 100, 4, EntityDread.Thrall::new);
+    }
+
+    @GameTest(timeout = CrowdCost.TIMEOUT)
+    public static void knightCrowd(TestContext t) {
+        CrowdCost.check(t, 100, 4, EntityDread.Knight::new);
+    }
+
+    @GameTest(timeout = 200, description = "the Dread notice prey from afar")
+    public static void dreadRange(TestContext t) {
+        BeastGameTests.awake(t);
+        EntityDread knight = t.spawn(EntityDread.Knight::new, 0, -22);
+        EntityCow cow = t.spawn(EntityCow::new, 0, 22);
+        t.check(
+            knight.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.followRange)
+                .getAttributeValue() == industries.angelic.mobrewindiceandfire.Config.dreadRange,
+            "range");
+        t.sequence()
+            .waitUntil("it goes for the cow", () -> knight.getAttackTarget() == cow, 180)
             .succeed();
     }
 }

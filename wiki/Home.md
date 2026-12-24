@@ -106,6 +106,8 @@ Liches killed by players have a one in three chance to drop a Dread Key. Look fo
 snowy land in new Overworld chunks. Right-click the central lock on the wooden gate with the key.
 The Mausoleum has two floors with 18 chests and 13 Dread spawners. The gate stays open once unlocked.
 Its natural blocks can't be mined.
+The Dread notice and chase prey from 128 blocks, Scuttlers from 12. Lower `dreadRange` in the `creatures`
+config section if that is too far.
 
 ## Hydras
 
@@ -309,7 +311,10 @@ Four more sections switch single things:
 * `structures`: `dragonDens`, `dragonRoosts`, `dragonSkeletons`, `graveyards`, `hydraLairs`, `mausoleums`,
   `myrmexHives`, `pixieVillages`, `scribeHouses`.
 * `features`: materials (`silver`, `copper`, `sapphire`, `coinPiles`, `lilies`, `podiums`, `chains`), `scribes`,
-  `achievements`, `creativeTabs`, weapon effects, Myrmex habits, and each dragon attack and habit.
+  `achievements`, `creativeTabs`, weapon effects, Myrmex habits, each dragon attack and habit, and creature
+  habits (`mountsFollowFood`, `mountsHeal`, `petsEatDrops`, `birdFlocks`, `pixiesMoveIn`, `pixieDustHoppers`,
+  `cockatricesMeetEyes`, `trollsTurnToStone`, `ghostsFadeByDay`, `hydraRegrowth`, `seaSerpentAlarm`,
+  `dreadLichSummons`, `dreadThrallArmor`).
 * `items`: every item and block by name. One that is off has no recipe, use, drop or loot, and is hidden from
   the creative tabs and NEI.
 * `client`: `customMainMenu`, `dragonCamera`, `dragonAutoThirdPerson` and `flightBobbing`.
