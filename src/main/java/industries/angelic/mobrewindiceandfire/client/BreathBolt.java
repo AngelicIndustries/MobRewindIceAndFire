@@ -46,7 +46,9 @@ final class BreathBolt {
                 int age = d.ticksExisted + i * LIFE / BOLTS;
                 bolt(t, new Random(d.getEntityId() * 31L + i * 7919L + age / LIFE * 104729L), from, way, size);
             }
+            ShaderGlow.begin();
             t.draw();
+            ShaderGlow.end();
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();

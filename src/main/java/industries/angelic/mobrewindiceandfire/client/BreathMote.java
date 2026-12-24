@@ -28,7 +28,7 @@ public final class BreathMote extends EntityFX {
         }
     }
 
-    private final boolean aimed;
+    private final boolean aimed, frost;
     private final double startX, startZ, dx, dy, dz;
 
     public static void spawn(EntityIafDragon dragon, Element element, double x, double y, double z) {
@@ -42,15 +42,16 @@ public final class BreathMote extends EntityFX {
     private BreathMote(World w, EntityIafDragon dragon, Element element, double x, double y, double z) {
         super(w, x, y, z, 0, 0, 0);
         aimed = dragon != null;
+        frost = element == Element.ICE;
         startX = x;
         startZ = z;
         double spread = 3.5, speed = .015 + rand.nextFloat() * .015;
         dx = aimed ? (dragon.aim(0) + (rand.nextFloat() - rand.nextFloat()) * spread - x) * speed : 0;
         dy = aimed ? (dragon.aim(1) + (rand.nextFloat() - rand.nextFloat()) * spread - y) * speed : 0;
         dz = aimed ? (dragon.aim(2) + (rand.nextFloat() - rand.nextFloat()) * spread - z) * speed : 0;
-        particleMaxAge = aimed || element == Element.ICE ? 30 : 10;
+        particleMaxAge = aimed || frost ? 30 : 10;
         particleRed = particleGreen = particleBlue = 1;
-        setParticleIcon(element == Element.ICE ? rand.nextBoolean() ? Icons.big : Icons.small : Icons.flame);
+        setParticleIcon(frost ? rand.nextBoolean() ? Icons.big : Icons.small : Icons.flame);
     }
 
     @Override
@@ -60,7 +61,7 @@ public final class BreathMote extends EntityFX {
 
     @Override
     public int getBrightnessForRender(float partial) {
-        return 0xf000f0;
+        return frost ? super.getBrightnessForRender(partial) : 0xf000f0;
     }
 
     @Override
