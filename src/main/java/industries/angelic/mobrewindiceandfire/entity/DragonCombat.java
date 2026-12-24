@@ -369,12 +369,20 @@ final class DragonCombat {
     private void stream(double x, double y, double z) {
         lastStream = mob.ticksExisted;
         mob.breathing(true);
-        if (!streaming()) return;
+        if (!streaming()) {
+            // So that the first of it already goes the right way.
+            mob.aim(Vec3.createVectorHelper(x, y, z));
+            return;
+        }
         if (fireTicks % (mob.element == Element.LIGHTNING ? 7 : 5) == 0) mob.playSound(mob.sound("breath"), 4, 1);
         if ((mob.ticksExisted & 1) != 0) return;
         Vec3 start = mob.mouth();
         Vec3 throat = Vec3.createVectorHelper(mob.posX, mob.posY + mob.height * .65, mob.posZ);
-        if (mob.worldObj.rayTraceBlocks(throat, start.addVector(0, 0, 0)) != null) return;
+        MovingObjectPosition wall = mob.worldObj.rayTraceBlocks(throat, start.addVector(0, 0, 0));
+        if (wall != null) {
+            mob.aim(wall.hitVec);
+            return;
+        }
         double far = forgeTicks > 0 ? 1 : reach();
         Vec3 end = Vec3.createVectorHelper(
             start.xCoord + (x - start.xCoord) * far,

@@ -385,6 +385,9 @@ public final class DragonsGameTests {
             seen[0] |= d.streaming();
             return true;
         });
+        t.always(
+            "its breath goes the right way from the start",
+            () -> !d.breathing() || cow.getDistance(d.aim(0), d.aim(1), d.aim(2)) < 24);
         t.sequence()
             .waitUntil("the cow is hurt", () -> cow.getHealth() < cow.getMaxHealth(), 180)
             .succeed();
