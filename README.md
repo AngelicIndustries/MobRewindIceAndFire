@@ -4,8 +4,9 @@ An unofficial backport of selected Ice and Fire creatures to Forge 1.7.10.
 
 ![logo](images/logo_small.png)
 
-[![hub](images/badges/github.png)](https://github.com/JackOfNoneTrades/MobRewindIceAndFire/releases)
+[![hub](images/badges/github.png)](https://github.com/AngelicIndustries/MobRewindIceAndFire/releases)
 ![forge](images/badges/forge.png)
+[![67](images/badges/67.png)](https://67minecraft.com/mod/mob-rewind-ice-and-fire)
 [![cord](images/badges/cord.png)](https://discord.gg/xAWCqGrguG)
 
 ## Features
@@ -45,7 +46,7 @@ in `depensurer/jars/`.
 
 ## Building
 
-Use JDK 25 and run `VERSION=0.0.1 ./gradlew build` before the first tag.
+Run `./gradlew build` with JDK 25.
 
 ## Credits
 

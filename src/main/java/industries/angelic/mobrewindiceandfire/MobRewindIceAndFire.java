@@ -20,7 +20,7 @@ import industries.angelic.mobrewindiceandfire.block.PixieHomes;
     customProperties = { @Mod.CustomProperty(k = "license", v = "LGPL-3.0-only"),
         @Mod.CustomProperty(
             k = "issueTrackerUrl",
-            v = "https://github.com/JackOfNoneTrades/MobRewindIceAndFire/issues"),
+            v = "https://github.com/AngelicIndustries/MobRewindIceAndFire/issues"),
         @Mod.CustomProperty(k = "iconFile", v = "assets/mobrewindiceandfire/logo.png"),
         @Mod.CustomProperty(k = "backgroundFile", v = "assets/mobrewindiceandfire/background.png") })
 public final class MobRewindIceAndFire {

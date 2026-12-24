@@ -6,7 +6,7 @@
 		"description": "Unofficial backport of selected Ice and Fire creatures for Minecraft 1.7.10.",
 		"version": "${modVersion}",
 		"mcversion": "${minecraftVersion}",
-		"url": "https://github.com/JackOfNoneTrades/MobRewindIceAndFire",
+		"url": "https://github.com/AngelicIndustries/MobRewindIceAndFire",
 		"updateUrl": "",
 		"authorList": ["Angelic Industries"],
 		"credits": "Ice and Fire by AlexModGuy, Raptorfarian and contributors",
