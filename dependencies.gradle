@@ -9,25 +9,25 @@ dependencies {
 
     // Pure runtime
     runtimeOnlyNonPublishable("industries.angelic.wawelauth:WawelAuth:1.0.7:dev")
-    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Hodgepodge:2.8.28:dev")
-    runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.35-GTNH:dev")
-    compileOnly("com.github.GTNewHorizons:NotEnoughItems:2.9.35-GTNH:dev") { transitive = false }
-    runtimeOnlyNonPublishable("com.github.GTNewHorizons:ModularUI2:2.4.7-1.7.10:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Hodgepodge:2.8.38:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.42-GTNH:dev")
+    compileOnly("com.github.GTNewHorizons:NotEnoughItems:2.9.42-GTNH:dev") { transitive = false }
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:ModularUI2:2.4.9-1.7.10:dev")
     runtimeOnlyNonPublishable("curse.maven:archaicfix-677782:6785842")
-    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.59:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.62:dev")
     compileOnly("industries.angelic.anextratouch:AnExtraTouch:21a1d02-snapshot:dev") { transitive = false }
-    compileOnly("com.mitchej123:supernova:0.1.2:api") { transitive = false }
+    compileOnly("com.mitchej123:supernova:0.1.3:api") { transitive = false }
     compileOnly("org.joml:joml:1.10.9")
-    compileOnly("com.github.GTNewHorizons:Angelica:2.2.59:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:Angelica:2.2.62:dev") { transitive = false }
     // -PwithNimble has dev runs and game tests climb.
     def nimbleScope = project.hasProperty("withNimble") ? "devOnlyNonPublishable" : "compileOnly"
     "$nimbleScope"("industries.angelic.nimblespiders:NimbleSpiders:841623a-snapshot:dev") { transitive = false }
-    compileOnly("industries.angelic.biomic:Biomic:8206dd9-snapshot:dev") { transitive = false }
+    compileOnly("industries.angelic.biomic:Biomic:7c83c91-snapshot:dev") { transitive = false }
 
     // Compile + runtime
     if (project.hasProperty("behavioralJar")) implementation(files(project.property("behavioralJar")))
     else implementation("industries.angelic.behavioral:Behavioral:${project.property('behavioral.version')}:dev")
-    implementation("com.github.GTNewHorizons:GTNHLib:0.12.21:dev")
+    implementation("com.github.GTNewHorizons:GTNHLib:0.12.27:dev")
     implementation("industries.angelic.angellib:AngelLib:1.0.4:dev")
     implementation("industries.angelic.salamander:Salamander:c897c64-snapshot:dev")
     implementation(depEnsurerDependency)
