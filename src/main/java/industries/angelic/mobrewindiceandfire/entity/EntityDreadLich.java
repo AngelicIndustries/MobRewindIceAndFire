@@ -16,6 +16,7 @@ import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 
 public final class EntityDreadLich extends EntityDread {
 
@@ -29,6 +30,7 @@ public final class EntityDreadLich extends EntityDread {
 
     @Override
     public boolean getCanSpawnHere() {
+        if (!SpawnRules.builtin(getClass())) return SpawnRules.accepts(this);
         // It walks by day too, so vanilla's light check for monsters is left out.
         return Config.lichChance > 0 && rand.nextInt(Config.lichChance) == 0
             && worldObj.difficultySetting != EnumDifficulty.PEACEFUL

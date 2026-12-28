@@ -13,6 +13,7 @@ import cpw.mods.fml.common.IWorldGenerator;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.Habitat;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 import industries.angelic.mobrewindiceandfire.entity.EntityHippocampus;
 import industries.angelic.mobrewindiceandfire.entity.EntityStymphalianBird;
 
@@ -53,6 +54,7 @@ public final class Wildlife implements IWorldGenerator {
     }
 
     private static void put(EntityLiving mob, Random rng, double x, double y, double z) {
+        if (!SpawnRules.permitsPlacement(mob.getClass(), net.minecraft.util.MathHelper.floor_double(y))) return;
         mob.setLocationAndAngles(x, y, z, rng.nextFloat() * 360, 0);
         if (!mob.worldObj.getCollidingBoundingBoxes(mob, mob.boundingBox)
             .isEmpty()) return;

@@ -20,6 +20,7 @@ import industries.angelic.behavioral.entity.MobLocomotion;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.Habitat;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 
 public abstract class Companion extends EntityTameable implements HitPart.BoundedOwner, Actor.Host {
 
@@ -62,6 +63,7 @@ public abstract class Companion extends EntityTameable implements HitPart.Bounde
     // EntityAnimal hardcodes vanilla grass. Keep its daylight and clearance checks on modded ground.
     @Override
     public boolean getCanSpawnHere() {
+        if (!SpawnRules.builtin(getClass())) return SpawnRules.accepts(this);
         if (!(this instanceof EntityCockatrice || this instanceof EntityHippogryph)) return super.getCanSpawnHere();
         int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(boundingBox.minY),
             z = MathHelper.floor_double(posZ);

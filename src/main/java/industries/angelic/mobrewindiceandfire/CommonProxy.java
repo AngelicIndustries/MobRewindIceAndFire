@@ -471,6 +471,7 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
         Reactions.install();
         industries.angelic.mobrewindiceandfire.entity.Scribe.register();
         Frozen.install();
+        SpawnRules.load();
         if (!Content.naturalSpawns) return;
         for (BiomeGenBase biome : BiomeGenBase.getBiomeGenArray()) {
             if (biome == null) continue;
@@ -478,22 +479,21 @@ public class CommonProxy implements cpw.mods.fml.common.network.IGuiHandler {
                 && Config.lichChance > 0
                 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)
                 && !BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.WATER))
-                EntityRegistry
-                    .addSpawn(EntityDreadLich.class, Config.lichWeight, 1, 1, EnumCreatureType.monster, biome);
+                SpawnRules.addSpawn(EntityDreadLich.class, Config.lichWeight, 1, 1, EnumCreatureType.monster, biome);
             if (Content.trolls && Config.trollWeight > 0
                 && (BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.FOREST)
                     || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.MOUNTAIN)
                     || BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SNOWY)))
-                EntityRegistry.addSpawn(EntityTroll.class, Config.trollWeight, 1, 3, EnumCreatureType.monster, biome);
+                SpawnRules.addSpawn(EntityTroll.class, Config.trollWeight, 1, 3, EnumCreatureType.monster, biome);
             if (Content.amphitheres && Config.amphithereWeight > 0
                 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.JUNGLE))
-                EntityRegistry
+                SpawnRules
                     .addSpawn(EntityAmphithere.class, Config.amphithereWeight, 1, 3, EnumCreatureType.creature, biome);
             if (Content.cockatrices && Config.cockatriceWeight > 0
                 && BiomeDictionary.isBiomeOfType(biome, BiomeDictionary.Type.SAVANNA))
-                EntityRegistry
+                SpawnRules
                     .addSpawn(EntityCockatrice.class, Config.cockatriceWeight, 1, 2, EnumCreatureType.creature, biome);
-            if (Content.hippogryphs && Config.mountainWeight > 0 && Habitat.hills(biome)) EntityRegistry
+            if (Content.hippogryphs && Config.mountainWeight > 0 && Habitat.hills(biome)) SpawnRules
                 .addSpawn(EntityHippogryph.class, Config.mountainWeight, 1, 2, EnumCreatureType.creature, biome);
         }
     }

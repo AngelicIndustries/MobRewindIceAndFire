@@ -36,6 +36,7 @@ import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.Habitat;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 
 public final class EntityStymphalianBird extends Fiend implements Flier {
 
@@ -544,5 +545,10 @@ public final class EntityStymphalianBird extends Fiend implements Flier {
     public void onUpdate() {
         if (wings != null) wings.update(this);
         super.onUpdate();
+    }
+
+    @Override
+    public boolean getCanSpawnHere() {
+        return SpawnRules.builtin(getClass()) ? super.getCanSpawnHere() : SpawnRules.accepts(this);
     }
 }

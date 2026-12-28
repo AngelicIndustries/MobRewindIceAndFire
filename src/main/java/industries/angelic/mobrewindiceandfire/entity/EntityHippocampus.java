@@ -23,6 +23,7 @@ import industries.angelic.behavioral.entity.SwitchMotor;
 import industries.angelic.behavioral.entity.nav.NavProfile;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 
 public final class EntityHippocampus extends Mount {
 
@@ -72,6 +73,7 @@ public final class EntityHippocampus extends Mount {
 
     @Override
     public boolean getCanSpawnHere() {
+        if (!SpawnRules.builtin(getClass())) return SpawnRules.accepts(this);
         return worldObj.checkNoEntityCollision(boundingBox) && worldObj.getCollidingBoundingBoxes(this, boundingBox)
             .isEmpty()
             && worldObj.isAnyLiquid(boundingBox)

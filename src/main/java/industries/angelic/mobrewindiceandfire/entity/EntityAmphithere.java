@@ -27,6 +27,7 @@ import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
 import industries.angelic.mobrewindiceandfire.Habitat;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 
 public final class EntityAmphithere extends Mount {
 
@@ -84,6 +85,7 @@ public final class EntityAmphithere extends Mount {
 
     @Override
     public boolean getCanSpawnHere() {
+        if (!SpawnRules.builtin(getClass())) return SpawnRules.accepts(this);
         int x = MathHelper.floor_double(posX), y = MathHelper.floor_double(boundingBox.minY) - 1,
             z = MathHelper.floor_double(posZ);
         Block b = worldObj.getBlock(x, y, z);

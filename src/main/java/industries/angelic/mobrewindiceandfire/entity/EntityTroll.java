@@ -36,6 +36,7 @@ import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Config;
 import industries.angelic.mobrewindiceandfire.Content;
 import industries.angelic.mobrewindiceandfire.CreatureConfig;
+import industries.angelic.mobrewindiceandfire.SpawnRules;
 import industries.angelic.mobrewindiceandfire.client.CreatureLights;
 
 public final class EntityTroll extends Fiend {
@@ -117,6 +118,7 @@ public final class EntityTroll extends Fiend {
 
     @Override
     public boolean getCanSpawnHere() {
+        if (!SpawnRules.builtin(getClass())) return SpawnRules.accepts(this);
         return posY < worldObj.getHeightValue(MathHelper.floor_double(posX), MathHelper.floor_double(posZ)) - 10
             && super.getCanSpawnHere();
     }
