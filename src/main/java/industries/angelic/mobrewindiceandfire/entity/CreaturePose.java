@@ -1,5 +1,7 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.entity.EntityLivingBase;
@@ -7,10 +9,42 @@ import net.minecraft.util.MathHelper;
 
 import com.google.common.collect.ImmutableSet;
 
+import industries.angelic.mobrewindiceandfire.Content;
+
 public final class CreaturePose extends JointTable {
 
     /** Built on a 1.20 class of vanilla's, so their moves are written out here. */
     private static final Set<String> BIPEDS = ImmutableSet.of("DreadThrall", "DreadLich", "DreadKnight");
+    // Animation writes into the joints. The integrated server must keep its own copies.
+    private static final ThreadLocal<Map<String, CreaturePose>> POSES = ThreadLocal.withInitial(HashMap::new);
+
+    static CreaturePose hitboxes(String model) {
+        return POSES.get()
+            .computeIfAbsent(model, n -> new CreaturePose(n, 0));
+    }
+
+    /** Read joint tables and compile animations before the first movement tick on the server thread. */
+    public static void prepareHitboxes() {
+        for (Class<?> type : new Class<?>[] { CreatureParts.class, TerrainClearance.class, Actor.class, RestPose.class,
+            ChainBuffer.class }) type.getDeclaredClasses();
+        if (Content.hippocampi) hitboxes("Hippocampus");
+        if (Content.hippogryphs) hitboxes("Hippogryph");
+        if (Content.amphitheres) hitboxes("Amphithere");
+        if (Content.cockatrices) {
+            hitboxes("Cockatrice");
+            hitboxes("CockatriceChick");
+        }
+        if (Content.birds) hitboxes("StymphalianBird");
+        if (Content.trolls) hitboxes("Troll");
+        if (Content.dread) {
+            for (EntityDread.Kind kind : EntityDread.Kind.values()) hitboxes("Dread" + kind.model);
+        }
+        if (Content.myrmex) {
+            for (String model : new String[] { "Worker", "Soldier", "Royal", "Sentinel", "Queen", "Larva", "Pupa" })
+                hitboxes("Myrmex" + model);
+        }
+    }
+
     private final Choreography moves;
     private final Keyframes rise = new Keyframes();
 

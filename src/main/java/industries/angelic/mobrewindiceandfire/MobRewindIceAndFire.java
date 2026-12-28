@@ -9,7 +9,10 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLInterModComms;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
+import industries.angelic.depensurer.api.DepEnsurerAPI;
 import industries.angelic.mobrewindiceandfire.block.PixieHomes;
+import industries.angelic.mobrewindiceandfire.entity.CreaturePose;
 
 @Mod(
     modid = MobRewindIceAndFire.MODID,
@@ -58,6 +61,14 @@ public final class MobRewindIceAndFire {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         proxy.init();
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        if (!Content.enabled || !DepEnsurerAPI.isPresent(MODID, "dragons")) return;
+        long start = System.nanoTime();
+        CreaturePose.prepareHitboxes();
+        LOG.debug("Prepared creature hitboxes in {} ms", (System.nanoTime() - start) / 1000000);
     }
 
     @Mod.EventHandler

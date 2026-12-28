@@ -1,8 +1,5 @@
 package industries.angelic.mobrewindiceandfire.entity;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
@@ -10,7 +7,6 @@ import net.minecraft.util.MathHelper;
 /** Extra targets outside the walking box. Keep the same slots as young animals grow. */
 final class CreatureParts {
 
-    private static final ThreadLocal<Map<String, CreaturePose>> POSES = ThreadLocal.withInitial(HashMap::new);
     private static final String WINGS = " WingL WingL2 WingL3 WingR WingR2 WingR3";
     private static final String LEGS = " legBottomR1 legBottomR1_1 legBottomR2 legBottomR2_1 legBottomR3 legBottomR3_1"
         + " legMidR1_1 legMidR2 legMidR2_1 legMidR3 legMidR3_1";
@@ -179,8 +175,7 @@ final class CreatureParts {
             size = CreaturePose.scale(mob, size);
             if (mob instanceof EntityCockatrice) type = "CockatriceChick";
         }
-        CreaturePose pose = POSES.get()
-            .computeIfAbsent(type, n -> new CreaturePose(n, 0));
+        CreaturePose pose = CreaturePose.hitboxes(type);
         pose.setupAnim(
             mob,
             mob.limbSwing,
