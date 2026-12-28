@@ -73,10 +73,13 @@ final class WingSpace {
     }
 
     private static final int WATCHER = 28;
+    // The hippogryph only uses four wing bits. Its fifth probe covers the upright head.
+    private static final int DUCK = 1 << 4;
     private final ToLongBiFunction<EntityLiving, industries.angelic.behavioral.entity.body.BodyPose> check;
     private float left, right, prevLeft, prevRight;
     private float lowLeft, lowRight, prevLowLeft, prevLowRight;
     private float sweepLeft, sweepRight, prevSweepLeft, prevSweepRight;
+    private float duck, prevDuck;
     private int nextCheck;
     private final RestPose rest = new RestPose();
 
@@ -134,19 +137,25 @@ final class WingSpace {
                     0,
                     0);
                 int blocked = (int) check.applyAsLong(mob, pose);
-                // Pack the closest obstructed band per side into two bits.
-                int middle = (blocked >> 4) & 3, inner = (blocked >> 6) & 3, shoulder = (blocked >> 8) & 3;
-                mask = (byte) ((blocked & 15) | middle
-                    | inner
-                    | shoulder
-                    | ((middle & ~inner | shoulder) << 4)
-                    | ((inner | shoulder) << 6));
+                if (mob instanceof EntityIafDragon) {
+                    // Pack the closest obstructed band per side into two bits.
+                    int middle = (blocked >> 4) & 3, inner = (blocked >> 6) & 3, shoulder = (blocked >> 8) & 3;
+                    mask = (byte) ((blocked & 15) | middle
+                        | inner
+                        | shoulder
+                        | ((middle & ~inner | shoulder) << 4)
+                        | ((inner | shoulder) << 6));
+                } else mask = (byte) blocked;
             }
             mob.getDataWatcher()
                 .updateObject(WATCHER, mask);
         }
         int mask = mob.getDataWatcher()
             .getWatchableObjectByte(WATCHER);
+        if (mob instanceof EntityHippogryph) {
+            prevDuck = duck;
+            duck = approach(duck, (mask & DUCK) != 0);
+        }
         prevLeft = left;
         prevRight = right;
         left = approach(left, (mask & 1) != 0);
@@ -182,6 +191,10 @@ final class WingSpace {
 
     float fold(int side, float partial) {
         return side == 0 ? prevLeft + partial * (left - prevLeft) : prevRight + partial * (right - prevRight);
+    }
+
+    float duck(float partial) {
+        return prevDuck + partial * (duck - prevDuck);
     }
 
     // A floor under the downstroke calls for a shallower beat, not a folded wing.
@@ -220,6 +233,11 @@ final class WingSpace {
         double size = mob.isChild() ? .5 : 1;
         for (int side = 1; side >= -1; side -= 2) stroke(mob, out, c, s, size, side, false);
         for (int side = 1; side >= -1; side -= 2) stroke(mob, out, c, s, size, side, true);
+        if (mob instanceof EntityHippogryph h && !h.airborne() && !h.isSitting() && !h.isChild()) {
+            // Check the extended neck even while tucked, including the swing of the beak in a corner.
+            double x = -.8 * s, z = .8 * c;
+            out.add(x - 1, h.height, z - 1, x + 1, 2.8, z + 1);
+        }
     }
 
     private static void stroke(EntityLiving mob, BodyShape.Parts out, double c, double s, double size, int side,

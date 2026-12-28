@@ -143,7 +143,10 @@ final class TerrainClearance implements BodyShape<EntityLiving> {
             allowed = f;
         }
         if (allowed < 1 || limit != diff) {
-            d.rotationYaw = d.renderYawOffset = heading + limit * allowed;
+            // A walking hippogryph can step sideways to clear its beak. Steering it back to the
+            // blocked pose every tick would drive it past the opening and into the next corner.
+            d.renderYawOffset = heading + limit * allowed;
+            if (!(d instanceof EntityHippogryph h) || h.airborne()) d.rotationYaw = d.renderYawOffset;
             if (dragon) d.rotationYawHead = d.rotationYaw + head + look * allowed;
             if (d instanceof EntitySeaSerpent) d.rotationYawHead = d.rotationYaw;
             if (tilt != 0) d.rotationPitch = pitch + tilt * allowed;
@@ -183,8 +186,11 @@ final class TerrainClearance implements BodyShape<EntityLiving> {
         BodyClearance.Fit before = clearance.measure(d, now);
         if (fits(d, now.moved(dx, rise, dz), before)) return null;
         if (rise != 0 && !fits(d, now.moved(0, rise, 0), before)) {
-            rise = dy = 0;
-            if (fits(d, now.moved(dx, 0, dz), before)) return new double[] { dx, 0, dz };
+            // A lily pad caught on the tail mustn't pin a wading hippogryph underwater.
+            // Let vanilla handle the torso's rise and still guard the horizontal move.
+            rise = 0;
+            if (!(d instanceof EntityHippogryph h && !h.airborne() && h.isInWater())) dy = 0;
+            if (fits(d, now.moved(dx, 0, dz), before)) return new double[] { dx, dy, dz };
         }
         if (dx != 0 && dz != 0) {
             if (fits(d, now.moved(dx, rise, 0), before)) return new double[] { dx, dy, 0 };

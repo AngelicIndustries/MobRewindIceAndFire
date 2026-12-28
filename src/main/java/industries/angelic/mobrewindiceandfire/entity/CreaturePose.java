@@ -54,6 +54,17 @@ public final class CreaturePose extends JointTable {
     private void tuck(EntityLivingBase mob, float partial) {
         WingSpace space = wings(mob);
         if (space == null) return;
+        if (mob instanceof EntityHippogryph) {
+            // Fold both neck joints and dip the beak towards the breast. Nodding the head alone
+            // leaves the crown above a two-block roof and the tip in the way of a turn.
+            float duck = space.duck(partial);
+            Joint neck = part("Neck");
+            neck.rotationPointY += 2 * duck;
+            neck.rotationPointZ += 3.5F * duck;
+            blend(neck, duck, 1.57F, 0, 0);
+            blend(part("Neck2"), duck, -2.31F, 0, 0);
+            blend(part("HeadPivot"), duck, 2.02F, 0, 0);
+        }
         for (int i = 0; i < 2; i++) {
             float fold = space.fold(i, partial);
             if (fold == 0) continue;

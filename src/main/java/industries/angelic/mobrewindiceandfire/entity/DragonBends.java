@@ -58,23 +58,26 @@ final class DragonBends implements JointFrame.Box {
             try {
                 float yaw = d.renderYawOffset;
                 // At very short range the wall can cross the neck socket itself.
-                // Orient the body along the wall if bending either way is impossible.
+                // On the ground, turn along the wall if bending either way is impossible.
+                // In flight a late turn here would bypass this tick's open-wing checks.
                 if (!Float.isNaN(start)) steer(model, yaw);
-                else if (!fitAt(model, yaw, true) && d.riddenByEntity == null && d.ticksExisted >= nextRecovery) {
-                    nextRecovery = d.ticksExisted + 10;
-                    for (int angle = 24; angle <= 96; angle += 24) {
-                        if (fitAt(model, yaw + angle, false)) {
-                            nextRecovery = 0;
-                            turn(d, angle);
-                            break;
-                        }
-                        if (fitAt(model, yaw - angle, false)) {
-                            nextRecovery = 0;
-                            turn(d, -angle);
-                            break;
+                else if (!fitAt(model, yaw, true) && !d.airborne()
+                    && d.riddenByEntity == null
+                    && d.ticksExisted >= nextRecovery) {
+                        nextRecovery = d.ticksExisted + 10;
+                        for (int angle = 24; angle <= 96; angle += 24) {
+                            if (fitAt(model, yaw + angle, false)) {
+                                nextRecovery = 0;
+                                turn(d, angle);
+                                break;
+                            }
+                            if (fitAt(model, yaw - angle, false)) {
+                                nextRecovery = 0;
+                                turn(d, -angle);
+                                break;
+                            }
                         }
                     }
-                }
             } finally {
                 obstacle = null;
                 dragon = null;

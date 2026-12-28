@@ -293,7 +293,10 @@ public final class EntityHippogryph extends Mount {
             AxisAlignedBB b = boundingBox;
             AxisAlignedBB roof = AxisAlignedBB.getBoundingBox(b.minX, b.maxY, b.minZ, b.maxX, b.maxY + step, b.maxZ);
             for (AxisAlignedBB hit : worldObj.func_147461_a(roof)) {
-                stepHeight = (float) hit.calculateYOffset(b, stepHeight);
+                // Rounding up by even one ulp puts the feet inside the pad, where it no longer supports them.
+                double room = hit.calculateYOffset(b, stepHeight);
+                stepHeight = (float) room;
+                if (stepHeight > room) stepHeight = Math.nextDown(stepHeight);
             }
         }
         try {

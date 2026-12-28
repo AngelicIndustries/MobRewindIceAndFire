@@ -1169,7 +1169,10 @@ public abstract class EntityIafDragon extends Mount {
             && bends.settled();
         // A hatchling's parts hardly leave its body, so every other tick will do even in a fight.
         boolean small = !worldObj.isRemote && stage() == 1 && (ticksExisted + getEntityId() & 1) != 0;
-        if (!small && !RestPose.skips(this, resting)) pose();
+        // The next wing sweep protects this heading and the one it turns toward.
+        // Rolling back to an older, skipped pose can put a wing through a wall.
+        boolean turning = airborne() && renderYawOffset != prevRenderYawOffset;
+        if (turning || !small && !RestPose.skips(this, resting)) pose();
         if (worldObj.isRemote && streaming()) particles();
     }
 
@@ -1308,10 +1311,54 @@ public abstract class EntityIafDragon extends Mount {
         }
     }
 
-    /** Back to its home or roost for the night, high up while it is far. */
-    private static final class HomeGoal extends MountGoals.MountGoal<EntityIafDragon> {
+    /** Follow a checked flight until arrival, interruption or a new obstacle. */
+    private abstract static class FlightGoal extends MountGoals.MountGoal<EntityIafDragon> {
 
-        private int repath, high;
+        private Move[] route;
+        private int waypoint, progress;
+        private double remaining;
+
+        FlightGoal(String path) {
+            super(path);
+        }
+
+        @Override
+        public void stop() {
+            super.stop();
+            route = null;
+        }
+
+        final boolean follow(Move[] path) {
+            if (path == null || mob.landing || mob.isCollidedHorizontally) return false;
+            if (route != path) {
+                route = path;
+                waypoint = 0;
+                remaining = Double.POSITIVE_INFINITY;
+            }
+            for (; waypoint < route.length; waypoint++, remaining = Double.POSITIVE_INFINITY) {
+                Move next = route[waypoint];
+                double distance = Math.sqrt(mob.getDistanceSq(next.x(), next.y(), next.z()));
+                if (distance <= 1) continue;
+                // Wing or spine clearance can stop motion before vanilla reports a collision.
+                // Allow long trips while progress continues, and land promptly if a new wall appears.
+                // Creeping up along the wall is none.
+                if (distance < remaining - Math.max(.8, 4 * next.speed())) {
+                    remaining = distance;
+                    progress = mob.ticksExisted;
+                } else if (mob.ticksExisted - progress >= 12) return false;
+                go(next.x(), next.y(), next.z(), next.speed());
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /** Back to its home or roost for the night, high up while it is far. */
+    private static final class HomeGoal extends FlightGoal {
+
+        private int repath, high, retryFlight;
+        private Move[] flight;
+        private net.minecraft.util.ChunkCoordinates destination;
 
         HomeGoal(String path) {
             super(path);
@@ -1324,8 +1371,10 @@ public abstract class EntityIafDragon extends Mount {
 
         @Override
         public void start() {
-            repath = 0;
+            repath = retryFlight = 0;
             high = 15 + random().nextInt(3);
+            destination = null;
+            flight = null;
         }
 
         @Override
@@ -1333,16 +1382,57 @@ public abstract class EntityIafDragon extends Mount {
             net.minecraft.util.ChunkCoordinates home = mob.orders.home;
             if (home == null) return;
             double x = home.posX + .5, z = home.posZ + .5, d = Math.hypot(x - mob.posX, z - mob.posZ);
+            if (home != destination || !mob.airborne()) flight = null;
+            if (!mob.airborne()) mob.landing = false;
+            if (flight == null && !mob.landing
+                && mob.ticksExisted >= retryFlight
+                && d >= mob.width
+                && (mob.airborne() || d > 40 && mob.stage() > 1 && mob.openAbove() && WingSpace.canFly(mob))) {
+                destination = home;
+                plan(x, home.posY, z, d);
+                if (flight == null) retryFlight = mob.ticksExisted + 100;
+            }
             if (mob.airborne()) {
-                mob.landing = false;
-                if (d < mob.width || mob.isCollidedHorizontally) descend();
-                else go(x, home.posY + (d < 40 ? 1 : high), z, .52);
+                if (d >= mob.width && follow(flight)) return;
+                if (flight != null) {
+                    Move last = flight[flight.length - 1];
+                    if (Math.hypot(x - last.x(), z - last.z()) > 1
+                        && mob.getDistanceSq(last.x(), last.y(), last.z()) <= 1) {
+                        flight = null;
+                        return;
+                    }
+                }
+                flight = null;
+                retryFlight = mob.ticksExisted + 100;
+                descend();
                 return;
             }
-            if (d > 40 && mob.stage() > 1 && mob.openAbove()) mob.fly(true);
-            if (mob.airborne() || mob.ticksExisted < repath) return;
+            // A partial path ends against the very wall that stopped us from flying.
+            var path = navigation().getPath();
+            if (path != null && !path.isComplete()) {
+                halt();
+                repath = mob.ticksExisted + 100;
+            }
+            if (mob.ticksExisted < repath) return;
             repath = mob.ticksExisted + (navigation().failed() ? 60 : 20);
             navigation().moveTo(x, home.posY, z, 1);
+        }
+
+        private void plan(double x, int homeY, double z, double d) {
+            // A distant roost can be beyond the planner's loaded neighborhood. Fly there in legs.
+            double portion = d > 96 ? 64 / d : 1;
+            double y = Math.min(mob.ceiling(), homeY + Math.max(1, high * (d - 40) / d));
+            Move goal = Move.toward(
+                mob.posX + (x - mob.posX) * portion,
+                mob.posY + MathHelper.clamp_double(y - mob.posY, -48, 48),
+                mob.posZ + (z - mob.posZ) * portion,
+                .52F);
+            Move[] path = AirTravel.route(mob, goal, mob.ceiling());
+            if (path.length > 0) {
+                halt();
+                mob.fly(true);
+                if (mob.airborne()) flight = path;
+            }
         }
     }
 
@@ -1606,11 +1696,7 @@ public abstract class EntityIafDragon extends Mount {
     }
 
     /** Along a planned flight, and down at its end or as soon as something is in the way. */
-    private static final class RouteGoal extends MountGoals.MountGoal<EntityIafDragon> {
-
-        private Move[] route;
-        private int waypoint, progress;
-        private double remaining;
+    private static final class RouteGoal extends FlightGoal {
 
         RouteGoal(String path) {
             super(path);
@@ -1626,41 +1712,15 @@ public abstract class EntityIafDragon extends Mount {
         public void stop() {
             super.stop();
             mob.wanderRoute = null;
-            route = null;
         }
 
         @Override
         public void tick() {
-            if (route != mob.wanderRoute) {
-                route = mob.wanderRoute;
-                waypoint = 0;
-                remaining = Double.POSITIVE_INFINITY;
-                progress = mob.ticksExisted;
-            }
-            if (mob.landing || mob.isCollidedHorizontally || !follow()) {
-                route = mob.wanderRoute = null;
+            if (!follow(mob.wanderRoute)) {
+                mob.wanderRoute = null;
                 if (mob.isInWater()) mob.fly(false);
                 else descend();
             }
-        }
-
-        private boolean follow() {
-            if (route == null) return false;
-            for (; waypoint < route.length; waypoint++, remaining = Double.POSITIVE_INFINITY) {
-                Move next = route[waypoint];
-                double distance = Math.sqrt(mob.getDistanceSq(next.x(), next.y(), next.z()));
-                if (distance <= 1) continue;
-                // Wing or spine clearance can stop motion before vanilla reports a collision.
-                // Allow long trips while progress continues, and land promptly if a new wall appears.
-                // Creeping up along the wall is none.
-                if (distance < remaining - Math.max(.8, 4 * next.speed())) {
-                    remaining = distance;
-                    progress = mob.ticksExisted;
-                } else if (mob.ticksExisted - progress >= 12) return false;
-                go(next.x(), next.y(), next.z(), next.speed());
-                return true;
-            }
-            return false;
         }
     }
 
