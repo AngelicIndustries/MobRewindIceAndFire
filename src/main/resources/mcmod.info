@@ -13,8 +13,8 @@
 		"logoFile": "assets/${modId}/logo.png",
 		"screenshots": [],
 		"parent": "",
-		"requiredMods": ["angellib", "behavioral", "salamander", "depensurer", "gtnhlib"],
-		"dependencies": ["angellib", "behavioral", "salamander", "depensurer", "gtnhlib"],
+		"requiredMods": ["behavioral", "salamander", "depensurer", "gtnhlib"],
+		"dependencies": ["behavioral", "salamander", "depensurer", "gtnhlib"],
 		"dependants": [],
 		"useDependencyInformation": false
 	}]

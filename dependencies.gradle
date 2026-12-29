@@ -8,6 +8,7 @@ dependencies {
     }
 
     // Pure runtime
+    runtimeOnlyNonPublishable("industries.angelic.angellib:AngelLib:1.0.4:dev") // WawelAuth dev runtime
     runtimeOnlyNonPublishable("industries.angelic.wawelauth:WawelAuth:1.0.7:dev")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Hodgepodge:2.8.38:dev")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.9.42-GTNH:dev")
@@ -28,7 +29,6 @@ dependencies {
     if (project.hasProperty("behavioralJar")) implementation(files(project.property("behavioralJar")))
     else implementation("industries.angelic.behavioral:Behavioral:${project.property('behavioral.version')}:dev")
     implementation("com.github.GTNewHorizons:GTNHLib:0.12.27:dev")
-    implementation("industries.angelic.angellib:AngelLib:1.0.4:dev")
     implementation("industries.angelic.salamander:Salamander:c897c64-snapshot:dev")
     implementation(depEnsurerDependency)
 

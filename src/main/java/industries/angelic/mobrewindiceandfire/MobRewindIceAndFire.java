@@ -19,7 +19,7 @@ import industries.angelic.mobrewindiceandfire.entity.CreaturePose;
     name = "Mob Rewind: Ice and Fire",
     version = Tags.VERSION,
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "required-after:behavioral;required-after:depensurer@[0.0.1,);required-after:salamander;required-after:gtnhlib;required-after:angellib;required-after:unimixins;after:biomic;after:saltymod",
+    dependencies = "required-after:behavioral;required-after:depensurer@[0.0.1,);required-after:salamander;required-after:gtnhlib;required-after:unimixins;after:biomic;after:saltymod",
     customProperties = { @Mod.CustomProperty(k = "license", v = "LGPL-3.0-only"),
         @Mod.CustomProperty(
             k = "issueTrackerUrl",

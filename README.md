@@ -36,7 +36,6 @@ Install these on both the client and server.
 * [Behavioral a26d6e9-snapshot](https://github.com/AngelicIndustries/Behavioral/releases/tag/a26d6e9-snapshot)
 * [Salamander c897c64-snapshot](https://github.com/AngelicIndustries/Salamander/releases/tag/c897c64-snapshot)
 * [Dep Ensurer 0.0.1](https://github.com/AngelicIndustries/DepEnsurer/releases/tag/0.0.1)
-* [AngelLib 1.0.4](https://github.com/AngelicIndustries/AngelLib/releases/tag/1.0.4)
 * [GTNHLib 0.12.21](https://github.com/GTNewHorizons/GTNHLib/releases/tag/0.12.21)
 * [UniMixins All](https://github.com/LegacyModdingMC/UniMixins/releases)
 
