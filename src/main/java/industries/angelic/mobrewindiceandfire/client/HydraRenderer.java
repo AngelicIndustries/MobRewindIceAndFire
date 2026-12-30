@@ -13,7 +13,6 @@ public final class HydraRenderer extends EyeRenderer {
 
     public HydraRenderer() {
         super(new Body(), 1.2F);
-        setRenderPassModel(mainModel);
     }
 
     @Override

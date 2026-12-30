@@ -26,6 +26,7 @@ import industries.angelic.mobrewindiceandfire.entity.EntityDreadSkull;
 public final class DreadRenderer extends RenderLiving {
 
     private static final String[] MOUTHS = { "_closed_", "_mid_", "_open_" };
+    private final ModelBase eyes = ShaderGlow.eyes(mainModel);
     private final Plates plates = new Plates();
     private final String texture;
 
@@ -50,13 +51,11 @@ public final class DreadRenderer extends RenderLiving {
     private DreadRenderer(EntityDread.Kind kind, int parts) {
         super(new CompanionModel("Dread" + kind.model, parts), .5F);
         texture = "dread/dread_" + kind.model.toLowerCase(Locale.ROOT);
-        setRenderPassModel(mainModel);
     }
 
     private DreadRenderer() {
         super(new Horse(), .75F);
         texture = "dread/dread_knight_horse";
-        setRenderPassModel(mainModel);
     }
 
     @Override
@@ -74,8 +73,8 @@ public final class DreadRenderer extends RenderLiving {
     @Override
     protected int shouldRenderPass(EntityLivingBase e, int pass, float partial) {
         if (pass > 0) return armor(e, pass);
-        setRenderPassModel(mainModel);
         if (e.isInvisible()) return -1;
+        setRenderPassModel(eyes);
         bindTexture(CreatureRenderer.texture(texture + "_eyes"));
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE);

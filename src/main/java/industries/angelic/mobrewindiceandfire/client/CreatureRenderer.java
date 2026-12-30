@@ -41,7 +41,7 @@ public final class CreatureRenderer extends RenderLiving {
         this.scale = scale;
         adult = mainModel;
         chick = model.equals("Cockatrice") ? new CompanionModel("CockatriceChick", 21) : null;
-        setRenderPassModel(mainModel);
+        setRenderPassModel(model.equals("Pixie") ? ShaderGlow.eyes(mainModel) : mainModel);
     }
 
     static ResourceLocation texture(String name) {
@@ -178,7 +178,7 @@ public final class CreatureRenderer extends RenderLiving {
 
     @Override
     protected int shouldRenderPass(EntityLivingBase e, int pass, float partial) {
-        if (e instanceof EntityPixie && pass == 0) {
+        if (e instanceof EntityPixie && pass == 0 && !e.isInvisible()) {
             bindEntityTexture(e);
             HomeRenderer.glow();
             return 1;

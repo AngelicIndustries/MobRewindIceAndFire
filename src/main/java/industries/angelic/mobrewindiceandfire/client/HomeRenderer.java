@@ -67,9 +67,15 @@ public final class HomeRenderer extends TileEntitySpecialRenderer implements IIt
             pixie.pixie(age, sitting);
             pixie.part("Body")
                 .render(.0625F);
+            if (ShaderGlow.shadowPass()) return;
             glow();
-            pixie.part("Body")
-                .render(.0625F);
+            ShaderGlow.begin();
+            try {
+                pixie.part("Body")
+                    .render(.0625F);
+            } finally {
+                ShaderGlow.end();
+            }
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();

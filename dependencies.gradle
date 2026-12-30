@@ -29,7 +29,7 @@ dependencies {
     if (project.hasProperty("behavioralJar")) implementation(files(project.property("behavioralJar")))
     else implementation("industries.angelic.behavioral:Behavioral:${project.property('behavioral.version')}:dev")
     implementation("com.github.GTNewHorizons:GTNHLib:0.12.27:dev")
-    implementation("industries.angelic.salamander:Salamander:c897c64-snapshot:dev")
+    implementation("industries.angelic.salamander:Salamander:5542969-snapshot:dev")
     implementation(depEnsurerDependency)
 
     testImplementation("junit:junit:4.13.2")

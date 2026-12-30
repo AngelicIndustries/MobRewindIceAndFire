@@ -7,12 +7,16 @@ import net.minecraft.entity.EntityLivingBase;
 
 abstract class EyeRenderer extends RenderLiving {
 
+    private final ModelBase eyes;
+
     EyeRenderer(ModelBase model, float shadow) {
         super(model, shadow);
+        eyes = ShaderGlow.eyes(model);
     }
 
     protected final int eyes(EntityLivingBase mob) {
         if (mob.isInvisible() || !mob.isEntityAlive()) return -1;
+        setRenderPassModel(eyes);
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
         return 1;
     }

@@ -24,7 +24,6 @@ public final class MonsterRenderer extends EyeRenderer {
 
     public MonsterRenderer(boolean ghost) {
         super(ghost ? new CompanionModel("Ghost", 14) : new CompanionModel("Troll", 33), ghost ? 0 : .9F);
-        setRenderPassModel(mainModel);
     }
 
     static ResourceLocation skin(EntityGhost ghost) {
@@ -47,6 +46,7 @@ public final class MonsterRenderer extends EyeRenderer {
 
     @Override
     protected int shouldRenderPass(EntityLivingBase mob, int pass, float partial) {
+        if (pass == 0) setRenderPassModel(mainModel);
         if (mob instanceof EntityTrollStatue statue) {
             if (pass == 1) {
                 GL11.glDisable(GL11.GL_BLEND);

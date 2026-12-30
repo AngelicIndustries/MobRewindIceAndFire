@@ -36,7 +36,6 @@ public final class DragonRenderer extends EyeRenderer {
     private DragonRenderer(Element type) {
         super(new TabulaPoses(type.name + "dragon"), 1);
         path = type.name + "dragon/";
-        setRenderPassModel(mainModel);
     }
 
     @Override
@@ -92,6 +91,7 @@ public final class DragonRenderer extends EyeRenderer {
 
     @Override
     protected int shouldRenderPass(EntityLivingBase e, int pass, float partial) {
+        if (pass == 0) setRenderPassModel(mainModel);
         EntityIafDragon d = (EntityIafDragon) e;
         if (pass == 0 && d.male()) {
             bindTexture(CreatureRenderer.texture(path + "male_" + d.element.colors[d.variant()]));
