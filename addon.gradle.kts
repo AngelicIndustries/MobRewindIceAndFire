@@ -12,7 +12,9 @@ tasks.withType<JavaExec>().configureEach {
         // -PgameTests[=pattern] runs Behavioral's game tests, these among them, headless in a fresh world and
         // exits with their result.
         val gameTests = providers.gradleProperty("gameTests").orNull
-        val gameTestDir = layout.projectDirectory.dir("run/gametest").asFile
+        val withTweaker = providers.gradleProperty("withModTweaker").isPresent
+        val gameTestDir = layout.projectDirectory.dir(if (withTweaker) "run/gametest-tweaker" else "run/gametest").asFile
+        val forgeScript = layout.projectDirectory.file("src/gametest/scripts/dragonforge.zs").asFile
         // -PgameTestPort=N when another mod's game tests hold the default port
         val gameTestPort = providers.gradleProperty("gameTestPort").getOrElse("25787")
         if (gameTests != null) {
@@ -30,6 +32,9 @@ tasks.withType<JavaExec>().configureEach {
         doFirst("prepareGameTestServer") {
             if (gameTests != null) {
                 gameTestDir.mkdirs()
+                if (withTweaker) {
+                    forgeScript.copyTo(java.io.File(gameTestDir, "scripts/dragonforge.zs"), overwrite = true)
+                }
                 java.io.File(gameTestDir, "world").deleteRecursively()
                 java.io.File(gameTestDir, "eula.txt").writeText("eula=true\n")
                 java.io.File(gameTestDir, "server.properties").writeText(

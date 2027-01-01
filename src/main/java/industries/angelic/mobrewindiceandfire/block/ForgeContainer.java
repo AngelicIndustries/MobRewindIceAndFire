@@ -39,9 +39,9 @@ public final class ForgeContainer extends Container {
         if (index < 3) {
             if (!mergeItemStack(stack, 3, 39, true)) return null;
         } else {
-            int target = core.isItemValidForSlot(1, stack) ? 1 : 0;
-            if (!core.isItemValidForSlot(target, stack) || !mergeItemStack(stack, target, target + 1, false))
-                return null;
+            // A script may use the same item on both sides.
+            if (!(core.isItemValidForSlot(1, stack) && mergeItemStack(stack, 1, 2, false))
+                && !(core.isItemValidForSlot(0, stack) && mergeItemStack(stack, 0, 1, false))) return null;
         }
         if (stack.stackSize == 0) slot.putStack(null);
         else slot.onSlotChanged();

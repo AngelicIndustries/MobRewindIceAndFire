@@ -661,7 +661,7 @@ public final class DragonsGameTests {
             .succeed();
     }
 
-    private static DragonForge.Core forge(TestContext t, Element e) {
+    static DragonForge.Core forge(TestContext t, Element e) {
         int n = e.ordinal();
         t.fill(-1, 0, -1, 1, 2, 1, Dragonsteel.brick[n]);
         for (int x = -1; x <= 1; x += 2)
@@ -671,6 +671,32 @@ public final class DragonsGameTests {
         t.onEnd(() -> t.fill(-1, 0, -1, 1, 2, 1, Blocks.air));
         return (DragonForge.Core) t.world()
             .getTileEntity((int) Math.floor(t.x(0)), (int) Math.floor(t.y(1)), (int) Math.floor(t.z(0)));
+    }
+
+    @GameTest(description = "a lightning forge still consumes one iron and one matching blood after 1000 heated ticks")
+    public static void forgeSteel(TestContext t) {
+        DragonForge.Core core = forge(t, Element.LIGHTNING);
+        int i = Element.LIGHTNING.ordinal();
+        net.minecraft.util.MovingObjectPosition port = new net.minecraft.util.MovingObjectPosition(
+            core.xCoord,
+            core.yCoord,
+            core.zCoord - 1,
+            2,
+            net.minecraft.util.Vec3.createVectorHelper(0, 0, 0));
+        core.setInventorySlotContents(0, new ItemStack(Items.iron_ingot, 2));
+        core.setInventorySlotContents(1, new ItemStack(DragonItems.blood[i], 2));
+        for (int tick = 0; tick < 1000; tick++) {
+            t.check(core.progress() == tick, "progress diverged");
+            if (tick % 5 == 0) t.check(DragonForge.heat(t.world(), port, Element.LIGHTNING), "rejected dragon breath");
+            core.updateEntity();
+        }
+        t.check(
+            core.getStackInSlot(2)
+                .getItem() == Dragonsteel.ingot[i],
+            "wrong ingot");
+        t.check(core.getStackInSlot(0).stackSize == 1 && core.getStackInSlot(1).stackSize == 1, "wrong input costs");
+        t.sequence()
+            .succeed();
     }
 
     /** What a forge makes of cobblestone, and how full a comparator finds it. */

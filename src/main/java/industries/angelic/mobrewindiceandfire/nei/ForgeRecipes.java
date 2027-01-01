@@ -4,8 +4,8 @@ import java.awt.Rectangle;
 import java.util.Collections;
 import java.util.List;
 
-import net.minecraft.init.Items;
-import net.minecraft.item.Item;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
@@ -14,8 +14,7 @@ import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.TemplateRecipeHandler;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
-import industries.angelic.mobrewindiceandfire.DragonItems;
-import industries.angelic.mobrewindiceandfire.Dragonsteel;
+import industries.angelic.mobrewindiceandfire.block.DragonForgeRecipe;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon.Element;
 
 /** What each element's Dragonforge makes. */
@@ -48,18 +47,27 @@ public abstract class ForgeRecipes extends TemplateRecipeHandler {
     /** A method, as NEI's constructor already asks for the identifier. */
     abstract Element element();
 
-    private final class Steel extends CachedRecipe {
+    private final class Forging extends CachedRecipe {
+
+        private final List<PositionedStack> ingredients;
+        private final PositionedStack result;
+        private final int ticks;
+
+        Forging(ItemStack[] input, ItemStack[] reagent, ItemStack output, int ticks) {
+            this.ticks = ticks;
+            ingredients = java.util.Arrays
+                .asList(new PositionedStack(input, 63, 23), new PositionedStack(reagent, 81, 23));
+            result = new PositionedStack(output, 143, 24);
+        }
 
         @Override
         public List<PositionedStack> getIngredients() {
-            return java.util.Arrays.asList(
-                new PositionedStack(new ItemStack(Items.iron_ingot), 63, 23),
-                new PositionedStack(new ItemStack(DragonItems.blood[element().ordinal()]), 81, 23));
+            return getCycledIngredients(cycleticks / 20, ingredients);
         }
 
         @Override
         public PositionedStack getResult() {
-            return new PositionedStack(new ItemStack(ingot()), 143, 24);
+            return result;
         }
 
         @Override
@@ -68,29 +76,31 @@ public abstract class ForgeRecipes extends TemplateRecipeHandler {
         }
     }
 
-    private Item ingot() {
-        return Dragonsteel.ingot[element().ordinal()];
-    }
-
-    private void add() {
-        if (Content.forge(element()) && Content.active(ingot())) arecipes.add(new Steel());
+    private void add(ItemStack output, ItemStack used) {
+        if (!Content.forge(element())) return;
+        for (DragonForgeRecipe recipe : DragonForgeRecipe.recipes(element())) {
+            ItemStack result = recipe.output();
+            if (output != null && !NEIServerUtils.areStacksSameTypeCrafting(result, output)) continue;
+            if (used != null && !recipe.input.accepts(used) && !recipe.reagent.accepts(used)) continue;
+            ItemStack[] input = recipe.input.examples(), reagent = recipe.reagent.examples();
+            if (input.length > 0 && reagent.length > 0) arecipes.add(new Forging(input, reagent, result, recipe.ticks));
+        }
     }
 
     @Override
     public void loadCraftingRecipes(String id, Object... results) {
-        if (id.equals(getOverlayIdentifier())) add();
+        if (id.equals(getOverlayIdentifier())) add(null, null);
         else super.loadCraftingRecipes(id, results);
     }
 
     @Override
     public void loadCraftingRecipes(ItemStack result) {
-        if (result.getItem() == ingot()) add();
+        add(result, null);
     }
 
     @Override
     public void loadUsageRecipes(ItemStack used) {
-        if (NEIServerUtils.areStacksSameTypeCrafting(new ItemStack(Items.iron_ingot), used)
-            || used.getItem() == DragonItems.blood[element().ordinal()]) add();
+        add(null, used);
     }
 
     @Override
@@ -119,8 +129,17 @@ public abstract class ForgeRecipes extends TemplateRecipeHandler {
     }
 
     @Override
-    public void drawExtras(int recipe) {
-        // The breath crosses the forge from the left.
+    public void drawBackground(int recipe) {
+        super.drawBackground(recipe);
+        // The breath texture includes empty slots. Draw it underneath the ingredients.
         drawProgressBar(7, 12, 0, 166, 128, 38, 200, 0);
+    }
+
+    @Override
+    public void drawExtras(int recipe) {
+        int ticks = ((Forging) arecipes.get(recipe)).ticks;
+        String time = StatCollector.translateToLocalFormatted("nei." + CommonProxy.ID + ".dragonforge_time", ticks);
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        font.drawString(time, (166 - font.getStringWidth(time)) / 2, 53, 0x404040);
     }
 }

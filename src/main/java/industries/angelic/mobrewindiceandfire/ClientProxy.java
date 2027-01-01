@@ -84,6 +84,8 @@ public final class ClientProxy extends CommonProxy {
         n.setString("modId", CommonProxy.ID);
         n.setBoolean("modRequired", true);
         n.setString("itemName", icon);
+        // Leave room below the output slot for NEI's favorite and recipe overlay buttons.
+        if (handler.startsWith("dragonforge_")) n.setInteger("handlerHeight", 80);
         cpw.mods.fml.common.event.FMLInterModComms.sendMessage("NotEnoughItems", "registerHandlerInfo", n);
     }
 

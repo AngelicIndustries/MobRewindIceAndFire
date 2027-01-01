@@ -51,6 +51,8 @@ public final class IafGameTests {
         GameTests.register(IafGameTests.class);
         GameTests.register(DragonFlightGameTests.class);
         GameTests.register(DragonsGameTests.class);
+        if (Loader.isModLoaded("modtweaker2"))
+            GameTests.register(industries.angelic.mobrewindiceandfire.entity.DragonForgeGameTests.class);
         GameTests.register(BeastGameTests.class);
         GameTests.register(ReactionGameTests.class);
         GameTests.register(StructuresGameTests.class);

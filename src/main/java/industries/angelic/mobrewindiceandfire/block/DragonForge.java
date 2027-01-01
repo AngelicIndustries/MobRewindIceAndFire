@@ -5,7 +5,6 @@ import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -16,7 +15,6 @@ import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
-import net.minecraftforge.oredict.OreDictionary;
 
 import com.mitchej123.supernova.api.ColoredLightSource;
 import com.mitchej123.supernova.api.PackedColorLight;
@@ -25,8 +23,6 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import industries.angelic.mobrewindiceandfire.CommonProxy;
 import industries.angelic.mobrewindiceandfire.Content;
-import industries.angelic.mobrewindiceandfire.DragonConfig;
-import industries.angelic.mobrewindiceandfire.DragonItems;
 import industries.angelic.mobrewindiceandfire.Dragonsteel;
 import industries.angelic.mobrewindiceandfire.MobRewindIceAndFire;
 import industries.angelic.mobrewindiceandfire.entity.EntityIafDragon;
@@ -129,7 +125,7 @@ public final class DragonForge extends Block implements ColoredLightSource {
             int x = hit.blockX - d.offsetX, z = hit.blockZ - d.offsetZ;
             if (w.blockExists(x, hit.blockY, z) && w.getTileEntity(x, hit.blockY, z) instanceof Core tile
                 && tile.element() == e
-                && tile.ready()
+                && tile.recipe() != null
                 && tile.port() == d) {
                 tile.hot = 5;
                 return true;
@@ -169,32 +165,16 @@ public final class DragonForge extends Block implements ColoredLightSource {
             return port;
         }
 
-        private boolean steel() {
-            return iron(slots[0]) && isItemValidForSlot(1, slots[1]);
-        }
+        private DragonForgeRecipe current;
 
-        /** What comes out: dragonsteel, or what is left of anything else. */
-        private ItemStack result() {
-            if (steel()) return new ItemStack(Dragonsteel.ingot[element().ordinal()]);
-            Block rest = element() == Element.ICE ? DragonBlocks.dragonIce : DragonBlocks.ash;
-            return slots[0] != null && DragonConfig.forgeByproducts && Content.active(rest) ? new ItemStack(rest)
-                : null;
-        }
-
-        private int duration() {
-            return steel() ? DURATION : 100;
-        }
-
-        private boolean ready() {
-            if (!Content.forge(element())) return false;
-            ItemStack out = result();
-            return out != null
-                && (slots[2] == null || slots[2].isItemEqual(out) && slots[2].stackSize < slots[2].getMaxStackSize());
+        private DragonForgeRecipe recipe() {
+            DragonForgeRecipe recipe = DragonForgeRecipe.find(element(), slots[0], slots[1]);
+            return recipe != null && recipe.fits(slots[2]) ? recipe : null;
         }
 
         /** Out of {@link #DURATION}, for the arrow. */
         public int shown() {
-            return progress * DURATION / duration();
+            return current == null ? 0 : (int) ((long) progress * DURATION / current.ticks);
         }
 
         private void lights(boolean on) {
@@ -221,12 +201,14 @@ public final class DragonForge extends Block implements ColoredLightSource {
                 return;
             }
             if (hot == 0 && getBlockMetadata() != 0) lights(false);
-            if (!ready()) {
+            DragonForgeRecipe recipe = recipe();
+            if (progress > 0 && (recipe == null || current != null && current != recipe || progress >= recipe.ticks)) {
+                progress = 0;
+                markDirty();
+            }
+            current = recipe;
+            if (recipe == null) {
                 hot = 0;
-                if (progress > 0) {
-                    progress = 0;
-                    markDirty();
-                }
                 return;
             }
             boolean call = (worldObj.getTotalWorldTime() + xCoord + zCoord) % 10 == 0;
@@ -248,13 +230,13 @@ public final class DragonForge extends Block implements ColoredLightSource {
             if (hot <= 0) return;
             if (getBlockMetadata() == 0) lights(true);
             hot--;
-            if (++progress >= duration()) {
+            if (++progress >= recipe.ticks) {
                 progress = hot = 0;
-                ItemStack out = result();
-                decrStackSize(0, 1);
-                decrStackSize(1, 1);
+                ItemStack out = recipe.output();
+                decrStackSize(0, recipe.input == null ? 1 : recipe.input.count);
+                decrStackSize(1, recipe.reagent == null ? 1 : recipe.reagent.count);
                 if (slots[2] == null) slots[2] = out;
-                else slots[2].stackSize++;
+                else slots[2].stackSize += out.stackSize;
                 worldObj.playSoundEffect(xCoord + .5, yCoord + .5, zCoord + .5, "random.anvil_use", .7F, 1);
             }
             markDirty();
@@ -272,7 +254,8 @@ public final class DragonForge extends Block implements ColoredLightSource {
         public void readFromNBT(NBTTagCompound n) {
             super.readFromNBT(n);
             hot = 0;
-            progress = Math.max(0, Math.min(DURATION - 1, n.getInteger("CookTime")));
+            current = null;
+            progress = Math.max(0, n.getInteger("CookTime"));
             for (int i = 0; i < 3; i++) slots[i] = ItemStack.loadItemStackFromNBT(n.getCompoundTag("Slot" + i));
         }
 
@@ -304,7 +287,9 @@ public final class DragonForge extends Block implements ColoredLightSource {
 
         @Override
         public void setInventorySlotContents(int i, ItemStack stack) {
-            if (i == 0 && (stack == null || slots[0] == null || !stack.isItemEqual(slots[0]))) progress = 0;
+            if (i < 2 && (stack == null || slots[i] == null
+                || !stack.isItemEqual(slots[i])
+                || !ItemStack.areItemStackTagsEqual(stack, slots[i]))) progress = 0;
             slots[i] = stack;
             if (stack != null) stack.stackSize = Math.min(stack.stackSize, getInventoryStackLimit());
             markDirty();
@@ -340,15 +325,7 @@ public final class DragonForge extends Block implements ColoredLightSource {
         @Override
         public boolean isItemValidForSlot(int i, ItemStack s) {
             if (!Content.forge(element()) || s == null || s.stackSize <= 0) return false;
-            if (i == 1) return s.getItem() == DragonItems.blood[element().ordinal()];
-            return i == 0 && (iron(s) || DragonConfig.forgeByproducts);
-        }
-
-        private static boolean iron(ItemStack s) {
-            if (s == null) return false;
-            if (s.getItem() == Items.iron_ingot) return true;
-            for (int id : OreDictionary.getOreIDs(s)) if ("ingotIron".equals(OreDictionary.getOreName(id))) return true;
-            return false;
+            return DragonForgeRecipe.accepts(element(), i, s);
         }
     }
 }
