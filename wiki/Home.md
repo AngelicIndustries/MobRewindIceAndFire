@@ -223,6 +223,40 @@ ingots through the input.
 Use Dragonsteel for swords, tools, player armor and dragon armor. Tool handles use Witherbones.
 Player armor values are scaled for 1.7.10. A complete Dragonsteel set provides 22 armor points.
 
+### Dragonforge scripts
+
+With MineTweaker 3 or CraftTweaker installed, use `mods.iceandfire.DragonForge` in a `.zs` file
+under `scripts/`. The mod provides this class directly. It works alongside ModTweaker.
+
+This example replaces the Fire Dragonsteel recipe with a batch of four ingots. It takes two gold
+ingots and three bottles of Fire Dragon Blood, then needs 400 heated ticks.
+
+~~~zenscript
+import mods.iceandfire.DragonForge;
+
+DragonForge.removeRecipe("fire", <mobrewindiceandfire:dragonsteel_fire_ingot>);
+DragonForge.addRecipe("fire", <mobrewindiceandfire:dragonsteel_fire_ingot> * 4,
+    <ore:ingotGold> * 2, <mobrewindiceandfire:fire_dragon_blood> * 3, 400);
+~~~
+
+* Use `"fire"`, `"ice"` or `"lightning"` for the first argument. The forge and dragon must still match.
+* `addRecipe(element, output, left, right, ticks)` accepts an item or Ore Dictionary entry in either
+  input slot. The right slot can take something other than blood. Both inputs are consumed.
+  Each amount must fit in one stack. Ingredient transformations such as `.reuse()` are unsupported.
+  Leave off `ticks` for 1,000 heated ticks.
+* `removeRecipe(element, output)` removes all matching outputs for that element.
+  `DragonForge.removeAll("ice");` clears the Ice Dragonforge recipes only.
+* Scripts run in order. The last recipe added takes priority when inputs overlap.
+  Remove the original first to keep NEI from showing both.
+* The `forgeByproducts` setting separately controls ash and dragon ice for unmatched inputs.
+  Turn it off if you want the forge to leave all unmatched items alone.
+
+Run `/mt reload` and reopen NEI to see the changes. Check the MineTweaker log for invalid recipes.
+
+If GTNH CraftTweaker 3.4.8 cannot resolve even `<minecraft:diamond>`, check the log for
+`MineTweakerRegistry not found, skipping`. That build loads an IC2 crop class while registering
+item references. In a minimal pack, installing IC2 restored those references.
+
 ## Armor from mob drops
 
 Craft each piece in the usual armor pattern with scales or leather of one color. Repair it with
